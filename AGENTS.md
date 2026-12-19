@@ -6,7 +6,7 @@ Personal video/article watchlist server. Adopted from Claude on 2026-08-15 (form
 
 ## Stack
 
-- Node + TypeScript via `tsx` (no build step): `npm start` / `npm run dev` / `npm test` (`node --import tsx --import ./src/testEnv.mjs --test src/ingest/*.test.ts src/feed.test.ts src/lifecycle.test.ts src/audio.test.ts src/calendarDate.test.ts src/dedupe.test.ts src/episode.test.ts src/spudtronomy.test.ts src/share.test.ts`)
+- Node + TypeScript via `tsx` (no build step): `npm start` / `npm run dev` / `npm test` (`node --import tsx --import ./src/testEnv.mjs --test src/ingest/*.test.ts src/feed.test.ts src/lifecycle.test.ts src/audio.test.ts src/calendarDate.test.ts src/dedupe.test.ts src/episode.test.ts src/spudtronomy.test.ts src/share.test.ts src/version.test.ts`)
 - Express, SQLite (`watchlist.db`, schema `PRAGMA user_version` = 13), plain HTML/CSS/JS SPA
 - Live branch: **`main`**.
 
@@ -80,7 +80,7 @@ Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudi
 - Bind `::`, not `0.0.0.0`.
 - iOS: no real navigation to `Content-Disposition` attachments (Blob download); do not intercept audio range requests in the SW.
 - Do not commit secrets, `certs/`, or the DB.
-- Bump `public/sw.js` `CACHE` on static changes (currently `v6-audio-v22`).
+- On static changes, bump `CACHE` in `public/sw.js` and `APP_VERSION` in `public/app.js` to the same number. `npm test` fails if they differ. Settings shows the running version.
 - `npm test` never opens the live `watchlist.db`: `src/testEnv.mjs` gives each test process its own temp database and media folders. Running a test file without that import does open it and runs migrations. A fresh database has no legacy `played_at` column; that copy is guarded.
 - **When a feature is complete, update `README.md` in the same change** (ingest, audio, feed, UI, routes, schema, env vars). `README.md` is the human product/ops doc; this file is agent rules. Do not leave README as a historical snapshot. Do not revive `README_local.md` — machine facts that must be shared live here or in README.
 

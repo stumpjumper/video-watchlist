@@ -9,6 +9,7 @@
   let registration = null;
   let updateReady  = false;
   let touched      = false;
+  let forced       = false;
   // No controller means a first visit. The page already has the current files.
   const hadController = !!navigator.serviceWorker.controller;
 
@@ -16,18 +17,21 @@
   document.addEventListener('pointerdown', mark, { capture: true, once: true });
   document.addEventListener('keydown', mark, { capture: true, once: true });
 
-  function busy() {
+  // Something on screen that a reload would lose. Only matters once touched.
+  function unsaved() {
     const el = document.activeElement;
-    return (window.Player && window.Player.isPlaying) ||
-      !!document.querySelector('.overlay.open') ||
+    return !!document.querySelector('.overlay.open') ||
       location.hash === '#settings' ||              // may hold unsaved changes
       !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
   }
 
   // Reload only where it cannot be noticed: before the first tap, or in the background.
   function maybeReload() {
-    if (!updateReady || busy()) return;
-    if (touched && !document.hidden) return;
+    if (!updateReady) return;
+    if (!forced) {
+      if (window.Player && window.Player.isPlaying) return;
+      if (touched && (!document.hidden || unsaved())) return;
+    }
     updateReady = false;
     location.reload();
   }
@@ -43,6 +47,16 @@
     // The Home Screen app is usually resumed, not reopened, so look for updates here too.
     if (!document.hidden && registration) registration.update().catch(function () {});
   });
+
+  // "Update now" in Settings.
+  window.AppUpdate = {
+    now: function () {
+      forced = true;
+      if (updateReady) { maybeReload(); return; }
+      if (registration) registration.update().catch(function () {});
+      setTimeout(function () { location.reload(); }, 8000);
+    },
+  };
 
   navigator.serviceWorker.register('/sw.js').then(function (r) { registration = r; }).catch(function () {});
 })();

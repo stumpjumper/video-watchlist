@@ -54,8 +54,8 @@ HTTPS is on **4443** so the process does not need root for 443. Certs in `certs/
 | `public/index.html` | SPA shell + mini-player CSS |
 | `public/app.js` | Router + list / reader / settings / playlists |
 | `public/player.js` | AudioEngine (`window.Player`) |
-| `public/sw.js` | Service worker — bump `CACHE` on static changes |
-| `public/update.js` | Registers the service worker. Checks for a new version on open and on return to the app, and reloads into it before the first tap or in the background. Waits while audio plays, a dialog or Settings is open, or a field has focus. |
+| `public/sw.js` | Service worker — bump `CACHE` on static changes, with `APP_VERSION` in `app.js` |
+| `public/update.js` | Registers the service worker. Checks for a new version on open and on return to the app, and reloads into it before the first tap or in the background. Waits while audio plays. Once the page has been touched, it also waits while a dialog or Settings is open or a field has focus. Settings shows the running version, whether the server has a newer one, and an Update now button if so. |
 | `public/feed-icons/` | 1400×1400 podcast artwork per source |
 | `skill.md` | HTTP API notes for NanoClaw agents |
 | `skill-ai-update.md` | Agent contract for the AI Update episode route |

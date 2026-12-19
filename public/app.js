@@ -114,6 +114,9 @@
     return Promise.resolve();
   }
 
+  // Shown in Settings. Bump together with CACHE in sw.js.
+  const APP_VERSION = 24;
+
   const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update', spudtronomy: 'Spudtronomy' };
   function categoryDisplayName(s) {
     return CATEGORY_NAMES[s] ?? s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -1315,6 +1318,8 @@
           '<div class="settings-row" id="audio-stats-row"><span class="settings-label">Used</span><span id="audio-stats-val">…</span></div>' +
         '</div>' +
         '<button class="btn btn-indigo settings-save-btn" id="btn-settings-save">Save</button>' +
+        '<div class="app-version"><span id="app-version">Version ' + APP_VERSION + '</span> ' +
+          '<button class="btn btn-muted" id="btn-app-update" hidden>Update now</button></div>' +
       '</div>';
 
     document.getElementById('btn-settings-back').addEventListener('click', () => navigate('#list'));
@@ -1329,11 +1334,35 @@
 
     document.getElementById('share-form').addEventListener('submit', createShare);
     loadShares();
+    checkAppVersion();
 
     fetch('/api/audio/stats').then(r => r.json()).then(function(stats) {
       const el = document.getElementById('audio-stats-val');
       if (el) el.textContent = stats.mb + ' MB';
     }).catch(function() {});
+  }
+
+  // Compares the code that is running with the sw.js on the server. The service
+  // worker does not cache sw.js, so this is always the server's answer.
+  async function checkAppVersion() {
+    let latest;
+    try {
+      const r = await fetch('/sw.js', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      latest = Number((await r.text()).match(/v6-audio-v(\d+)/)[1]);
+    } catch {}
+    const el = document.getElementById('app-version');
+    const btn = document.getElementById('btn-app-update');
+    if (!el || !btn) return;
+    const state = !latest ? 'can’t reach the watchlist'
+      : latest === APP_VERSION ? 'up to date'
+      : 'version ' + latest + ' is available';
+    el.textContent = 'Version ' + APP_VERSION + ' · ' + state;
+    btn.hidden = !latest || latest === APP_VERSION;
+    btn.onclick = function() {
+      btn.disabled = true;
+      btn.textContent = 'Updating…';
+      if (window.AppUpdate) window.AppUpdate.now(); else location.reload();
+    };
   }
 
   // ── Share AI Update (Settings) ──
@@ -1343,6 +1372,25 @@
     if (!el) return;
     el.textContent = text;
     el.hidden = !text;
+  }
+
+  // Throws Error('offline') when the server cannot be reached. The app itself
+  // still opens then, from the service worker's cache.
+  async function shareApi(path, options) {
+    let r;
+    try {
+      r = await fetch('/api/shares' + path, Object.assign({ signal: AbortSignal.timeout(10000) }, options));
+    } catch {
+      throw new Error('offline');
+    }
+    if (!r.ok) throw new Error('refused');
+    return r.json();
+  }
+
+  function shareFailed(e, what) {
+    shareStatus(e.message === 'offline'
+      ? 'Can’t reach the watchlist. Check that Tailscale is on, then try again.'
+      : what + ' Try again.');
   }
 
   async function sendShare(share) {
@@ -1372,17 +1420,16 @@
     const name = input.value.trim();
     if (!name) { input.focus(); return; }
     btn.disabled = true;
+    shareStatus('');
     let share;
     try {
-      const r = await fetch('/api/shares', {
+      share = await shareApi('', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name }),
       });
-      if (!r.ok) throw new Error();
-      share = await r.json();
-    } catch {
-      shareStatus('Could not create the link. Try again.');
+    } catch (e) {
+      shareFailed(e, 'Could not create the link.');
       return;
     } finally {
       btn.disabled = false;
@@ -1396,11 +1443,9 @@
     const list = document.getElementById('share-list');
     let shares;
     try {
-      const r = await fetch('/api/shares');
-      if (!r.ok) throw new Error();
-      shares = await r.json();
-    } catch {
-      shareStatus('Could not load the list of friends.');
+      shares = await shareApi('');
+    } catch (e) {
+      shareFailed(e, 'Could not load the list of friends.');
       return;
     }
     list.innerHTML = shares.map(function(s) {
@@ -1424,8 +1469,13 @@
       const removeBtn = row.querySelector('[data-share-remove]');
       removeBtn.addEventListener('click', function() {
         confirmTap(removeBtn, async function() {
-          const r = await fetch('/api/shares/' + share.id, { method: 'DELETE' }).catch(function() { return null; });
-          shareStatus(r && r.ok ? share.name + '’s link no longer works.' : 'Could not remove ' + share.name + '. Try again.');
+          try {
+            await shareApi('/' + share.id, { method: 'DELETE' });
+          } catch (e) {
+            shareFailed(e, 'Could not remove ' + share.name + '.');
+            return;
+          }
+          shareStatus(share.name + '’s link no longer works.');
           loadShares();
         });
       });

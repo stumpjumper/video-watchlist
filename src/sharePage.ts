@@ -42,7 +42,7 @@ export function buildSharePage(feedUrl: string): string {
   <a class="btn primary" href="${escapeXml(overcast)}">Add to Overcast</a>
   <a class="btn" href="${escapeXml(apple)}">Add to Apple Podcasts</a>
   <button class="btn" type="button" id="copy" data-url="${escapeXml(feedUrl)}">Copy address</button>
-  <p class="note">The buttons need the app installed. For any other podcast app, copy the address and add it by URL.</p>
+  <p class="note">The Overcast and Apple Podcasts buttons only work if you have that app. For any other podcast app, copy the address and add it by URL.</p>
   <p class="note">This link is just for you. Please don’t pass it on.</p>
 </main>
 <script src="/feed/assets/share.js"></script>

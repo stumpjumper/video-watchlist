@@ -1,6 +1,7 @@
 // Service Worker — caches audio files for offline playback and pre-fetches the queue.
 
-const CACHE = 'v6-audio-v22';
+// The number must match APP_VERSION in app.js (src/version.test.ts checks).
+const CACHE = 'v6-audio-v24';
 const STATIC = ['/', '/app.js', '/player.js', '/update.js', '/shared.css', '/beep.wav'];
 
 self.addEventListener('install', e => {

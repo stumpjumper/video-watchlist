@@ -4,7 +4,7 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
-    "test": "node --import tsx --import ./src/testEnv.mjs --test src/ingest/*.test.ts src/feed.test.ts src/lifecycle.test.ts src/audio.test.ts src/calendarDate.test.ts src/dedupe.test.ts src/episode.test.ts src/spudtronomy.test.ts src/share.test.ts"
+    "test": "node --import tsx --import ./src/testEnv.mjs --test src/ingest/*.test.ts src/feed.test.ts src/lifecycle.test.ts src/audio.test.ts src/calendarDate.test.ts src/dedupe.test.ts src/episode.test.ts src/spudtronomy.test.ts src/share.test.ts src/version.test.ts"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
