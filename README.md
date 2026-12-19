@@ -98,7 +98,7 @@ Do not buy the X API, add Playwright, or stitch X threads unless asked.
 | `started_at` | Last time the in-app reader was opened |
 | `finished_at` | First in-app `audio` ended (does not move on repeat) |
 | `status` | `new` \| `started` \| `finished` |
-| `source` | `youtube` \| `ars_technica` \| `x` \| `web` \| `ai_update` (or a custom slug) |
+| `source` | `youtube` \| `ars_technica` \| `x` \| `web` \| `ai_update` \| `spudtronomy` (or a custom slug) |
 | `external_id` | Dedupe key with `source`. YouTube video id, X status id, or canonical page URL. Unique when set. |
 | `content_type` | `video` \| `article` |
 | `published_at` | Creation date. Filled during audio production (`yt-dlp` upload date, or extractor date). Feed `<pubDate>` is `published_at ?? added_at`. |
@@ -117,7 +117,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 
 **`playlists`:** named snapshots of the current filter (not a frozen ID list).
 
-**`sources`:** per-source `default_speed` and `display_name` (podcast title). Seeded: youtube, ars_technica, web, x, ai_update.
+**`sources`:** per-source `default_speed` and `display_name` (podcast title). Seeded: youtube, ars_technica, web, x, ai_update, spudtronomy.
 
 ### Migrations
 
@@ -132,6 +132,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 - **V9:** `lifecycle_strip_audio_after_trash_seconds` (default 60)
 - **V10:** backfill `external_id`. Unique index `videos_source_external_id` once no duplicate keys remain.
 - **V11:** `ai_update` source row (podcast title “AI Update”)
+- **V12:** `spudtronomy` source row; moves existing `ai_update` rows with channel name Spudtronomy to it
 
 ---
 
@@ -194,7 +195,7 @@ Dispatch on **`content_type`**:
 | `content_type` | Path |
 |----------------|------|
 | `article` | `extractDocument(url)` → `text/<id>.txt` → `say` (body) → 2s silence → `say` closer in `SAY_CLOSER_VOICE` (“Article audio complete.”) → 2s silence → `afconvert` → `audio/<id>.m4a`. Records `audio_voice` (body). Closer is audio-only, not stored in the text cache. Existing m4a are unchanged until regenerated. |
-| `ai_update` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. |
+| `ai_update` / `spudtronomy` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. |
 | `video` | `yt-dlp -x --audio-format m4a` → `audio/<id>.m4a`. YouTube also tries captions (`saveYouTubeTranscript`); X video skips that. |
 
 The spoken intro is the title, then the publication date. A `YYYY-MM-DD` `published_at` is that calendar day. A value that includes a time is formatted in local time. The same rule is used for dates on the card, in the reader, and in the feed's Published line. Already generated audio is not re-recorded.
@@ -220,7 +221,7 @@ First run after deploy strips **audio** from everything already in Trash and har
 
 ## Podcast feed (Overcast)
 
-`GET /feed/:token/:sourceKey.xml` — one feed per `sources` row (`youtube`, `ars_technica`, `web`, `x`, `ai_update`). Token is `FEED_TOKEN`. Items are `audio_status=ready` and not Trash.
+`GET /feed/:token/:sourceKey.xml` — one feed per `sources` row (`youtube`, `ars_technica`, `web`, `x`, `ai_update`, `spudtronomy`). Token is `FEED_TOKEN`. Items are `audio_status=ready` and not Trash.
 
 - Episode `<title>` is `channel · title` (Overcast playlists ignore `itunes:author`). DB title unchanged.
 - `<itunes:author>` / subtitle = `channel_name`.
@@ -260,7 +261,7 @@ Add: `POST /api/videos` — server classifies. For `source=x` it always previews
 | `GET` | `/api/videos/:id` | |
 | `GET` | `/api/videos/:id/text` | JSON; `?download=1` exists but the UI must not navigate to it |
 | `GET` | `/api/videos/:id/fileinfo` | Size/dates for audio + text files |
-| `POST` | `/api/episodes` | AI Update script. Loopback only (other addresses get 404). See below. |
+| `POST` | `/api/episodes` | AI Update or Spudtronomy script. Loopback only (other addresses get 404). See below. |
 | `POST` | `/api/videos/:id/audio` | Generate or return ready |
 | `GET` | `/api/videos/:id/audio/status` | |
 | `POST` | `/api/videos/:id/summary` | YouTube only |
@@ -269,15 +270,17 @@ Add: `POST /api/videos` — server classifies. For `source=x` it always previews
 
 Labels, trash, settings, sources, playlists, categories match the routes in `src/server.ts`.
 
-### AI Update episodes
+### AI Update and Spudtronomy episodes
 
 `POST /api/episodes` on `127.0.0.1:4000` only. Any other remote address gets **404**. The server does not fetch `url`. The caller sends the script and the origin metadata it already has. Agent instructions for Grok Bot and NanoClaw are `skill-ai-update.md`.
+
+The channel name picks the feed: `Spudtronomy` (any case) is stored as `source=spudtronomy`, everything else as `source=ai_update`. The caller does not choose.
 
 | Field | Required | Notes |
 |-------|----------|--------|
 | `text` | yes | Plain text, up to 200,000 characters. JSON body limit is 1mb. |
 | `title` | yes | Episode title |
-| `url` | yes | Origin `http` or `https` page. Stored for Open original. Dedupe key (YouTube video id, X status id, or canonical page URL) with `source=ai_update`. |
+| `url` | yes | Origin `http` or `https` page. Stored for Open original. Dedupe key (YouTube video id, X status id, or canonical page URL) with the episode's source. |
 | `channel_name` | yes | Creator name. Feed author / subtitle. |
 | `published_at` | yes | `YYYY-MM-DD` creation date. Spoken as that calendar day. |
 | `voice` | no | `say` (default, `SAY_VOICE`) or `ara`, `eve`, `rex`, `sal`, `leo`. |
@@ -285,7 +288,7 @@ Labels, trash, settings, sources, playlists, categories match the routes in `src
 
 **201** is a new Inbox row (`content_type=article`, emoji 🤖) and audio is queued even if `audio_on_add` is off. **200** is the existing row for that origin, including Trash. Text and audio are left as they were. An xAI voice with no `XAI_API_KEY_WATCHLIST` is **400** and inserts nothing. Poll `GET /api/videos/:id/audio/status`.
 
-The add-by-URL form does not offer AI Update. A pasted link cannot be filed onto this feed.
+The add-by-URL form does not offer AI Update or Spudtronomy. A pasted link cannot be filed onto these feeds.
 
 ```bash
 python3 - <<'PY'
@@ -307,7 +310,7 @@ print(urllib.request.urlopen(req).read().decode())
 PY
 ```
 
-Subscribe in Overcast to `/feed/<FEED_TOKEN>/ai_update.xml`. Same token and public base URLs as the other feeds.
+Subscribe in Overcast to `/feed/<FEED_TOKEN>/ai_update.xml` and `/feed/<FEED_TOKEN>/spudtronomy.xml`. Same token and public base URLs as the other feeds.
 
 ---
 

@@ -1,4 +1,4 @@
-// Submitted scripts for the AI Update feed. The caller sends the text and the
+// Submitted scripts for the AI Update and Spudtronomy feeds. The caller sends the text and the
 // origin metadata it already has. This module does not fetch the URL.
 
 import { mkdir, writeFile } from 'fs/promises';
@@ -7,6 +7,17 @@ import { textDir, textPath } from './audio';
 import { canonicalPageUrl, classifyUrl, externalIdFor } from './ingest/classify';
 
 export const AI_UPDATE_SOURCE = 'ai_update';
+export const SPUDTRONOMY_SOURCE = 'spudtronomy';
+
+/** Sources whose audio is the submitted script. Their origin URL is never fetched. */
+export function isScriptSource(source: string): boolean {
+  return source === AI_UPDATE_SOURCE || source === SPUDTRONOMY_SOURCE;
+}
+
+/** Spudtronomy has its own feed. Every other creator goes to AI Update. */
+export function episodeSourceFor(channelName: string): string {
+  return channelName.trim().toLowerCase() === 'spudtronomy' ? SPUDTRONOMY_SOURCE : AI_UPDATE_SOURCE;
+}
 export const XAI_VOICES = ['ara', 'eve', 'rex', 'sal', 'leo'] as const;
 export const MAX_EPISODE_CHARS = 200_000;
 
@@ -79,7 +90,7 @@ function originUrl(raw: string): { storedUrl: string; externalId: string } {
 }
 
 /**
- * Insert an AI Update episode, or return the row already stored for this origin.
+ * Insert a script episode (AI Update or Spudtronomy), or return the row already stored for this origin.
  * A repeat does not rewrite text, title, or audio. The URL is not fetched.
  */
 export async function createEpisode(body: unknown): Promise<{ video: Video; created: boolean }> {
@@ -105,7 +116,7 @@ export async function createEpisode(body: unknown): Promise<{ video: Video; crea
     channel,
     '🤖',
     summary,
-    AI_UPDATE_SOURCE,
+    episodeSourceFor(channel),
     'article',
     episodeMetadata(voice),
     externalId,

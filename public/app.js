@@ -114,7 +114,7 @@
     return Promise.resolve();
   }
 
-  const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update' };
+  const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update', spudtronomy: 'Spudtronomy' };
   function categoryDisplayName(s) {
     return CATEGORY_NAMES[s] ?? s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   }
@@ -1018,7 +1018,7 @@
       const cats = await fetch('/api/categories').then(r => r.json());
       const existing = new Set(Array.from(sel.options).map(o => o.value).filter(Boolean));
       for (const cat of cats) {
-        if (cat.source === 'ai_update') continue;
+        if (cat.source === 'ai_update' || cat.source === 'spudtronomy') continue;
         if (!existing.has(cat.source)) {
           const opt = document.createElement('option');
           opt.value = cat.source;

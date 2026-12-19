@@ -240,6 +240,18 @@ if (userVersion < 11) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+if (userVersion < 12) {
+  db.exec('BEGIN');
+  try {
+    db.exec(`INSERT OR IGNORE INTO sources (source_key, display_name, default_speed) VALUES
+      ('spudtronomy','Spudtronomy',1.0)`);
+    db.exec(`UPDATE videos SET source = 'spudtronomy'
+      WHERE source = 'ai_update' AND lower(trim(channel_name)) = 'spudtronomy'`);
+    db.exec('PRAGMA user_version = 12');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function ensureExternalIdIndex(): void {
   const dupe = db.prepare(`
     SELECT 1 AS n FROM videos

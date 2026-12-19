@@ -4,6 +4,8 @@ Turn one finished script into an episode on the watchlist's AI Update podcast. Y
 
 Run the POST from a shell on turbo. The route is `http://127.0.0.1:4000/api/episodes`. A request to the tailnet HTTPS port is ignored (404). Do not use `POST /api/videos` for this. That route is for links, and it will try to read the page.
 
+Episodes with `channel_name` `Spudtronomy` go to their own Spudtronomy feed. The server does that. The request is the same.
+
 ## When to post
 
 Post when you have a script meant to be heard, plus the page it is about.
@@ -64,6 +66,6 @@ After a 201, poll until the episode is ready or failed:
 curl -s "http://127.0.0.1:4000/api/videos/$ID/audio/status"
 ```
 
-`ready` means the episode is in the AI Update feed. `failed` means the error field is the reason. Report it. Do not post the same origin again.
+`ready` means the episode is in its feed (AI Update, or Spudtronomy for that creator). `failed` means the error field is the reason. Report it. Do not post the same origin again.
 
 A 200 does not need a poll. Audio was not started again.

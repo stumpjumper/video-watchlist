@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1400">
+  <rect width="1400" height="1400" fill="#4D6B12"/>
+  <rect x="30" y="30" width="1340" height="1340" rx="140" fill="none" stroke="#FF8A3D" stroke-width="14" opacity="0.85"/>
+  <g stroke="#FDEBD3" stroke-width="34" stroke-linecap="round" opacity="0.9">
+    <line x1="60" y1="260" x2="260" y2="60"/>
+    <line x1="110" y1="330" x2="330" y2="110"/>
+    <line x1="160" y1="390" x2="390" y2="160"/>
+  </g>
+  <g transform="rotate(-20 720 760)">
+    <path d="M 300 760 A 420 130 0 0 1 1140 760" fill="none" stroke="#FDEBD3" stroke-width="40"/>
+    <path d="M 480 770 C 470 610 590 530 720 550 C 860 530 980 620 965 770 C 970 910 860 985 725 970 C 590 985 480 910 480 770 Z" fill="#FDEBD3"/>
+    <g fill="#4D6B12">
+      <ellipse cx="620" cy="690" rx="30" ry="19"/>
+      <ellipse cx="800" cy="660" rx="26" ry="17"/>
+      <ellipse cx="850" cy="780" rx="22" ry="15"/>
+    </g>
+    <path d="M 300 760 A 420 130 0 0 0 1140 760" fill="none" stroke="#4D6B12" stroke-width="76"/>
+    <path d="M 300 760 A 420 130 0 0 0 1140 760" fill="none" stroke="#FDEBD3" stroke-width="40" stroke-linecap="round"/>
+  </g>
+</svg>

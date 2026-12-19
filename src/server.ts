@@ -31,7 +31,7 @@ import {
   readCachedText, audioPath, textPath, textExists, saveYouTubeTranscript,
   probeAudioDuration, probePublishedAt, SAY_VOICE, episodeVoice, XaiTtsError,
 } from './audio';
-import { createEpisode, EpisodeError, isLoopbackAddress } from './episode';
+import { createEpisode, EpisodeError, isLoopbackAddress, isScriptSource } from './episode';
 import { buildFeedXml } from './feed';
 import {
   previewUrl, resolveSource, EMOJI_BY_SOURCE, normalizeUrl, externalIdFor,
@@ -194,7 +194,7 @@ app.post('/api/videos', async (req: Request, res: Response) => {
   }
 });
 
-// Submitted script → AI Update feed. Caller supplies the origin URL, creator,
+// Submitted script → AI Update or Spudtronomy feed. Caller supplies the origin URL, creator,
 // and date. The server stores them and does not fetch the page. Loopback only,
 // so the tailnet HTTPS listener does not gain an unauthenticated write.
 app.post('/api/episodes', async (req: Request, res: Response) => {
@@ -327,7 +327,7 @@ const audioFailed     = new Map<number, string>(); // id → error message
 // Articles: fetch text → TTS → m4a.  YouTube videos: yt-dlp download → m4a.
 
 function produceAudio(video: { id: number; url: string; title: string; published_at: string | null; content_type: string; source: string; source_metadata: string | null }): Promise<void> {
-  if (video.source === 'ai_update') {
+  if (isScriptSource(video.source)) {
     return generateEpisodeAudio(video.id, video.title, video.published_at, video.source_metadata);
   }
   return video.content_type === 'video'
