@@ -32,6 +32,7 @@ import {
   probeAudioDuration, probePublishedAt, SAY_VOICE, episodeVoice, XaiTtsError,
 } from './audio';
 import { createEpisode, EpisodeError, isLoopbackAddress, isScriptSource } from './episode';
+import { refuseUntrusted } from './access';
 import { feedRouter } from './feedRoutes';
 import { shareApiRouter, shareEpisode, sweepSharedEpisodes } from './share';
 import {
@@ -864,7 +865,9 @@ if (CERT_DIR) {
     // '::' with dual-stack (Node doesn't set IPV6_V6ONLY) covers both IPv4 and IPv6 —
     // '0.0.0.0' alone left the Tailscale IPv6 address unreachable, causing hangs on
     // clients that try IPv6 first (Happy Eyeballs) before ever falling back to IPv4.
-    https.createServer({ key, cert }, app).listen(HTTPS_PORT, '::', () => {
+    const secure = https.createServer({ key, cert }, app);
+    refuseUntrusted(secure);
+    secure.listen(HTTPS_PORT, '::', () => {
       console.log(`HTTPS listening on port ${HTTPS_PORT} (IPv4 + IPv6)`);
     });
   } catch (err) {

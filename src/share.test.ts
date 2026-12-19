@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
@@ -116,6 +116,14 @@ describe('friend token', () => {
     }
     const listed = await (await fetch(`http://localhost:${port}/api/shares`)).json() as { id: number }[];
     assert.ok(!listed.some(s => s.id === a.id) && listed.some(s => s.id === b.id));
+  });
+
+  it('leaves no name behind when removed', () => {
+    const { id } = db.createFeedShare('Zebedee Quux');
+    const onDisk = () => readFileSync(process.env.WATCHLIST_DB!).includes('Zebedee Quux');
+    assert.ok(onDisk());
+    db.revokeFeedShare(id);
+    assert.ok(!onDisk());
   });
 
   it('needs a name', async () => {

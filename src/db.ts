@@ -13,6 +13,8 @@ const db = new DatabaseSync(
 );
 
 db.exec('PRAGMA foreign_keys = ON');
+// Overwrite deleted rows, so a removed friend's name does not linger in the file.
+db.exec('PRAGMA secure_delete = ON');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS videos (
@@ -279,6 +281,17 @@ if (userVersion < 13) {
       );
     `);
     db.exec('PRAGMA user_version = 13');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+if (userVersion < 14) {
+  db.exec('BEGIN');
+  try {
+    // Removing a friend now deletes the row, so nothing keeps the name.
+    db.exec(`DELETE FROM feed_shares WHERE revoked_at IS NOT NULL`);
+    db.exec(`ALTER TABLE feed_shares DROP COLUMN revoked_at`);
+    db.exec('PRAGMA user_version = 14');
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
@@ -784,7 +797,6 @@ export interface FeedShare {
   token: string;
   created_at: string;
   last_feed_at: string | null;
-  revoked_at: string | null;
 }
 
 export interface SharedEpisode {
@@ -800,7 +812,7 @@ export interface SharedEpisode {
 }
 
 export function getFeedShares(): FeedShare[] {
-  return db.prepare('SELECT * FROM feed_shares WHERE revoked_at IS NULL ORDER BY id').all() as unknown as FeedShare[];
+  return db.prepare('SELECT * FROM feed_shares ORDER BY id').all() as unknown as FeedShare[];
 }
 
 export function createFeedShare(name: string): FeedShare {
@@ -810,13 +822,11 @@ export function createFeedShare(name: string): FeedShare {
 }
 
 export function revokeFeedShare(id: number): boolean {
-  return (db.prepare(
-    `UPDATE feed_shares SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? AND revoked_at IS NULL`
-  ).run(id).changes as number) > 0;
+  return (db.prepare('DELETE FROM feed_shares WHERE id = ?').run(id).changes as number) > 0;
 }
 
 export function getFeedShareByToken(token: string): FeedShare | null {
-  return (db.prepare('SELECT * FROM feed_shares WHERE token = ? AND revoked_at IS NULL').get(token) as
+  return (db.prepare('SELECT * FROM feed_shares WHERE token = ?').get(token) as
     unknown as FeedShare | undefined) ?? null;
 }
 

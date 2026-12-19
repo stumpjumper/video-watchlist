@@ -21,6 +21,7 @@ before(async () => {
   execFileSync(process.execPath, ['--import', 'tsx', path.join(__dirname, 'db.ts')], { env: process.env });
   const raw = new DatabaseSync(dbFile);
   raw.exec(`DELETE FROM sources WHERE source_key = 'spudtronomy'`);
+  raw.exec('DROP TABLE feed_shares; DROP TABLE shared_episodes');
   const insert = raw.prepare(
     `INSERT INTO videos (id, url, title, channel_name, source, content_type, external_id) VALUES (?, ?, 't', ?, ?, 'article', ?)`,
   );

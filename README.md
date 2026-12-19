@@ -118,7 +118,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 
 **`playlists`:** named snapshots of the current filter (not a frozen ID list).
 
-**`feed_shares`:** one row per friend: name, token, `last_feed_at`, `revoked_at`.
+**`feed_shares`:** one row per friend: name, token, `last_feed_at`. Removing a friend deletes the row, and `secure_delete` overwrites it.
 
 **`shared_episodes`:** snapshot of an AI Update episode for friends. No foreign key to `videos`, because it outlives the original.
 
@@ -139,6 +139,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 - **V11:** `ai_update` source row (podcast title “AI Update”)
 - **V12:** `spudtronomy` source row; moves existing `ai_update` rows with channel name Spudtronomy to it
 - **V13:** `feed_shares`, `shared_episodes`
+- **V14:** delete removed friends' rows; drop `feed_shares.revoked_at`
 
 ---
 
@@ -279,6 +280,10 @@ Add: `POST /api/videos` — server classifies. For `source=x` it always previews
 
 Labels, trash, settings, sources, playlists, categories match the routes in `src/server.ts`.
 
+### Who can reach the app
+
+There is no login. HTTP is loopback only. HTTPS (4443) drops any connection that is not from this Mac or the tailnet, so a device on the same Wi-Fi without Tailscale gets nothing. The refused address is logged once (`[access] refused`). The public reaches `/feed` only, through condor.
+
 ### Friend sharing (AI Update)
 
 Settings → **Share AI Update**: type a name, tap Share, send the message. The friend opens the link and taps Add to Overcast or Add to Apple Podcasts, or copies the address. They do not need Tailscale.
@@ -287,6 +292,7 @@ Settings → **Share AI Update**: type a name, tap Share, send the message. The 
 - When an episode's audio is ready, it is copied to `audio_shared/` (an APFS clone) and its details to `shared_episodes`. Finishing, trashing, or deleting the original does not affect the copy.
 - A copy lasts 30 days from when the audio was first ready. The hourly lifecycle run deletes expired copies and picks up any that were missed.
 - The link is the key. It can be forwarded. **Remove** makes the page, feed, and audio 404 for that friend only; episodes already downloaded stay on their phone.
+- The name is a label for the owner only. It is not on the page, in the feed, in the message, or in the log.
 - “Last checked” is the last time a podcast app fetched the feed. Overcast checks from its own servers, so it does not mean the friend listened.
 
 ### AI Update and Spudtronomy episodes
