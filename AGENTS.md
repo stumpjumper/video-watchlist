@@ -48,6 +48,7 @@ Web extract uses `/Users/aal/.local/bin/trafilatura` (pipx; `TRAFILATURA` overri
 | `src/ingest/` | URL classify / preview / extract (YouTube, X, web) |
 | `public/app.js` | SPA router + views |
 | `public/player.js` | AudioEngine |
+| `public/update.js` | Registers the service worker; reloads into a new version when idle |
 | `public/sw.js` | Service worker — bump `CACHE` on static changes |
 | `skill.md` | NanoClaw HTTP API (agents consume over the network) |
 | `README.md` | Human product/ops doc — update with each feature |
@@ -79,7 +80,7 @@ Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudi
 - Bind `::`, not `0.0.0.0`.
 - iOS: no real navigation to `Content-Disposition` attachments (Blob download); do not intercept audio range requests in the SW.
 - Do not commit secrets, `certs/`, or the DB.
-- Bump `public/sw.js` `CACHE` on static changes (currently `v6-audio-v21`).
+- Bump `public/sw.js` `CACHE` on static changes (currently `v6-audio-v22`).
 - `npm test` never opens the live `watchlist.db`: `src/testEnv.mjs` gives each test process its own temp database and media folders. Running a test file without that import does open it and runs migrations. A fresh database has no legacy `played_at` column; that copy is guarded.
 - **When a feature is complete, update `README.md` in the same change** (ingest, audio, feed, UI, routes, schema, env vars). `README.md` is the human product/ops doc; this file is agent rules. Do not leave README as a historical snapshot. Do not revive `README_local.md` — machine facts that must be shared live here or in README.
 

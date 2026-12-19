@@ -1,7 +1,7 @@
 // Service Worker — caches audio files for offline playback and pre-fetches the queue.
 
-const CACHE = 'v6-audio-v21';
-const STATIC = ['/', '/app.js', '/player.js', '/shared.css', '/beep.wav'];
+const CACHE = 'v6-audio-v22';
+const STATIC = ['/', '/app.js', '/player.js', '/update.js', '/shared.css', '/beep.wav'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(STATIC).catch(() => {})));

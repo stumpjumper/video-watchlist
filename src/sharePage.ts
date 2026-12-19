@@ -14,7 +14,7 @@ export function buildSharePage(feedUrl: string): string {
 <meta name="color-scheme" content="light dark">
 <title>AI Update podcast</title>
 <meta property="og:title" content="AI Update podcast">
-<meta property="og:description" content="A private podcast feed. Open on your phone to add it.">
+<meta property="og:description" content="Tap to add it to your podcast app.">
 <meta property="og:image" content="${escapeXml(image)}">
 <style>
   :root { --bg: #f7f5fb; --text: #1d1530; --muted: #5d5570; --line: #cfc8de; --accent: #4c1d95; --on-accent: #fff; }

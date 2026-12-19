@@ -1346,7 +1346,7 @@
   }
 
   async function sendShare(share) {
-    const text = 'My AI Update podcast. Open this on your phone to add it:';
+    const text = 'Here’s a private link to my AI Update podcast. Tap it to add the show to Overcast or Apple Podcasts, or to copy the address for another app:';
     if (navigator.share) {
       try {
         await navigator.share({ text: text, url: share.url });

@@ -96,11 +96,6 @@
       const sources = await fetch('/api/sources').then(r => r.json());
       for (const s of sources) sourceSpeeds[s.source_key] = s.default_speed;
     } catch {}
-
-    // Register service worker for offline audio caching
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    }
   }
 
   function speak(msg) {
