@@ -6,6 +6,8 @@ Run the POST from a shell on turbo. The route is `http://127.0.0.1:4000/api/epis
 
 Episodes with `channel_name` `Spudtronomy` go to their own Spudtronomy feed. The server does that. The request is the same.
 
+Every other episode is also sent to the friends on the owner's share list, for 30 days.
+
 ## When to post
 
 Post when you have a script meant to be heard, plus the page it is about.

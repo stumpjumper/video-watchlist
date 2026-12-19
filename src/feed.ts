@@ -1,6 +1,6 @@
 import { statSync } from 'fs';
 import { formatStoredDate } from './calendarDate';
-import { getReadyAudioVideos, Video } from './db';
+import { getReadyAudioVideos, type SharedEpisode, type Video } from './db';
 import { audioUrl, audioPath } from './audio';
 
 const PUBLIC_AUDIO_BASE_URL = process.env.PUBLIC_AUDIO_BASE_URL ?? 'https://turbo.taild6cb04.ts.net:4443';
@@ -8,9 +8,9 @@ const PUBLIC_AUDIO_BASE_URL = process.env.PUBLIC_AUDIO_BASE_URL ?? 'https://turb
 // device (proven to work over Tailscale-only), but the feed XML and its referenced
 // artwork may be fetched by Overcast's own crawler infrastructure, which can only
 // reach the public Funnel hostname (no port — Funnel serves on 443).
-const PUBLIC_FEED_BASE_URL = process.env.PUBLIC_FEED_BASE_URL ?? 'https://turbo.taild6cb04.ts.net';
+export const PUBLIC_FEED_BASE_URL = process.env.PUBLIC_FEED_BASE_URL ?? 'https://turbo.taild6cb04.ts.net';
 
-function escapeXml(s: string): string {
+export function escapeXml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -110,6 +110,54 @@ export function buildFeedXml(sourceKey: string, channelTitle: string, iconFile: 
     <title>${escapeXml(channelTitle)}</title>
     <link>${PUBLIC_FEED_BASE_URL}</link>
   </image>${items}
+</channel>
+</rss>
+`;
+}
+
+function sharedPubDate(e: SharedEpisode): string {
+  const shared = Date.parse(e.shared_at);
+  // A date-only value is a calendar day. Noon UTC is that day across the US and
+  // Europe. Never later than shared_at: podcast apps can hide future episodes.
+  const raw = e.published_at && /^\d{4}-\d{2}-\d{2}$/.test(e.published_at) ? `${e.published_at}T12:00:00Z` : e.published_at;
+  const published = raw ? Date.parse(raw) : NaN;
+  return new Date(isNaN(published) ? shared : Math.min(published, shared)).toUTCString();
+}
+
+/** The AI Update feed for one friend. `baseUrl` is their /feed/s/<token> address. */
+export function buildSharedFeedXml(episodes: SharedEpisode[], baseUrl: string): string {
+  const imageUrl = `${PUBLIC_FEED_BASE_URL}/feed/icons/ai_update.png`;
+  const items = episodes.map(e => {
+    const duration = formatDuration(e.duration_seconds);
+    const published = formatDate(e.published_at);
+    const description = [
+      `<p><strong>From:</strong> ${escapeXml(e.channel_name)}</p>`,
+      published ? `<p><strong>Published:</strong> ${published}</p>` : '',
+      `<p><strong>Original:</strong> <a href="${escapeXml(e.url)}">${escapeXml(e.url)}</a></p>`,
+      e.summary ?? '',
+    ].filter(Boolean).join('\n    ').replace(/]]>/g, ']]&gt;');
+    return `
+    <item>
+      <title>${escapeXml(feedItemTitle(e.channel_name, e.title))}</title>
+      <guid isPermaLink="false">ai-update-${e.video_id}</guid>
+      <pubDate>${sharedPubDate(e)}</pubDate>
+      <itunes:author>${escapeXml(e.channel_name)}</itunes:author>
+      ${duration ? `<itunes:duration>${duration}</itunes:duration>` : ''}
+      <description><![CDATA[${description}]]></description>
+      <enclosure url="${escapeXml(`${baseUrl}/audio/${e.video_id}.m4a`)}" length="${e.size_bytes}" type="audio/x-m4a"/>
+    </item>`;
+  }).join('');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+  <title>AI Update</title>
+  <link>${escapeXml(baseUrl)}</link>
+  <description>Spoken AI news and commentary. A private feed.</description>
+  <language>en-us</language>
+  <itunes:block>Yes</itunes:block>
+  <itunes:explicit>false</itunes:explicit>
+  <itunes:image href="${escapeXml(imageUrl)}"/>${items}
 </channel>
 </rss>
 `;

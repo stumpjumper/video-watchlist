@@ -10,7 +10,7 @@ import { extractDocument } from './ingest';
 
 const execFileAsync = promisify(execFile);
 
-export const AUDIO_DIR  = path.join(__dirname, '..', 'audio');
+export const AUDIO_DIR  = process.env.WATCHLIST_AUDIO_DIR || path.join(__dirname, '..', 'audio');
 export function textDir(): string {
   return process.env.WATCHLIST_TEXT_DIR || path.join(__dirname, '..', 'text');
 }

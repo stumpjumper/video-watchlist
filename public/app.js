@@ -1290,6 +1290,16 @@
           '</div>' +
         '</div>' +
         '<div class="settings-section">' +
+          '<div class="settings-section-title">Share AI Update</div>' +
+          '<p class="settings-section-note">Each friend gets a private link to the AI Update podcast. Every new episode goes to everyone listed here and stays for 30 days. Remove stops new downloads, not episodes already on their phone.</p>' +
+          '<form class="settings-row share-form" id="share-form">' +
+            '<input type="text" class="settings-input" id="share-name" placeholder="Friend’s name" aria-label="Friend’s name" maxlength="60" autocomplete="off">' +
+            '<button class="btn btn-indigo sm" type="submit">Share</button>' +
+          '</form>' +
+          '<p class="settings-section-note" id="share-status" role="status" hidden></p>' +
+          '<div id="share-list"></div>' +
+        '</div>' +
+        '<div class="settings-section">' +
           '<div class="settings-section-title">Inbox</div>' +
           '<p class="settings-section-note">Move to Trash rules for items with the Inbox label. Filing to another label keeps the item and its audio. Podcast RSS feed activity has no impact.</p>' +
           lcRow('s-lc-fin', 'After full listen in this app', 'Then move to Trash.', fin.value, fin.on, 'hours') +
@@ -1317,10 +1327,109 @@
       t.addEventListener('change', function() { i.disabled = !t.checked; });
     });
 
+    document.getElementById('share-form').addEventListener('submit', createShare);
+    loadShares();
+
     fetch('/api/audio/stats').then(r => r.json()).then(function(stats) {
       const el = document.getElementById('audio-stats-val');
       if (el) el.textContent = stats.mb + ' MB';
     }).catch(function() {});
+  }
+
+  // ── Share AI Update (Settings) ──
+
+  function shareStatus(text) {
+    const el = document.getElementById('share-status');
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  async function sendShare(share) {
+    const text = 'My AI Update podcast. Open this on your phone to add it:';
+    if (navigator.share) {
+      try {
+        await navigator.share({ text: text, url: share.url });
+        shareStatus('');
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return; // closed the share sheet
+        // iOS can refuse the sheet once the request has used up the tap.
+        if (e.name === 'NotAllowedError') {
+          shareStatus('Link ready. Tap Share again next to ' + share.name + '.');
+          return;
+        }
+      }
+    }
+    await copyText(text + ' ' + share.url);
+    shareStatus('Message for ' + share.name + ' copied. Paste it into a text.');
+  }
+
+  async function createShare(e) {
+    e.preventDefault();
+    const input = document.getElementById('share-name');
+    const btn = e.target.querySelector('button');
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    btn.disabled = true;
+    let share;
+    try {
+      const r = await fetch('/api/shares', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name }),
+      });
+      if (!r.ok) throw new Error();
+      share = await r.json();
+    } catch {
+      shareStatus('Could not create the link. Try again.');
+      return;
+    } finally {
+      btn.disabled = false;
+    }
+    input.value = '';
+    loadShares();
+    await sendShare(share);
+  }
+
+  async function loadShares() {
+    const list = document.getElementById('share-list');
+    let shares;
+    try {
+      const r = await fetch('/api/shares');
+      if (!r.ok) throw new Error();
+      shares = await r.json();
+    } catch {
+      shareStatus('Could not load the list of friends.');
+      return;
+    }
+    list.innerHTML = shares.map(function(s) {
+      const seen = s.last_feed_at
+        ? 'Last checked ' + new Date(s.last_feed_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+        : 'Not added yet';
+      return '<div class="settings-row">' +
+        '<div class="settings-label-wrap">' +
+          '<span class="settings-label">' + esc(s.name) + '</span>' +
+          '<span class="settings-hint">' + seen + '</span>' +
+        '</div>' +
+        '<span class="settings-controls">' +
+          '<button class="btn btn-muted sm" data-share-again>Share again</button>' +
+          '<button class="btn btn-muted sm" data-share-remove>Remove</button>' +
+        '</span>' +
+      '</div>';
+    }).join('');
+    Array.from(list.children).forEach(function(row, i) {
+      const share = shares[i];
+      row.querySelector('[data-share-again]').addEventListener('click', function() { sendShare(share); });
+      const removeBtn = row.querySelector('[data-share-remove]');
+      removeBtn.addEventListener('click', function() {
+        confirmTap(removeBtn, async function() {
+          const r = await fetch('/api/shares/' + share.id, { method: 'DELETE' }).catch(function() { return null; });
+          shareStatus(r && r.ok ? share.name + '’s link no longer works.' : 'Could not remove ' + share.name + '. Try again.');
+          loadShares();
+        });
+      });
+    });
   }
 
   async function saveSettings() {

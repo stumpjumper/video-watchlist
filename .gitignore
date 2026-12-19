@@ -9,5 +9,6 @@ logs/
 .env
 certs/
 audio/
+audio_shared/
 text/
 __pycache__/

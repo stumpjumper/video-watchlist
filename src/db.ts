@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { randomBytes } from 'crypto';
 import path from 'path';
 import {
   inboxFinishedIds, inboxInactiveIds, trashIds, trashOlderIds, trashAudioDueIds,
@@ -248,6 +249,36 @@ if (userVersion < 12) {
     db.exec(`UPDATE videos SET source = 'spudtronomy'
       WHERE source = 'ai_update' AND lower(trim(channel_name)) = 'spudtronomy'`);
     db.exec('PRAGMA user_version = 12');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+if (userVersion < 13) {
+  db.exec('BEGIN');
+  try {
+    // shared_episodes has no foreign key to videos: it must outlive the original row.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS feed_shares (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT NOT NULL,
+        token        TEXT NOT NULL UNIQUE,
+        created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+        last_feed_at TEXT,
+        revoked_at   TEXT
+      );
+      CREATE TABLE IF NOT EXISTS shared_episodes (
+        video_id         INTEGER PRIMARY KEY,
+        title            TEXT NOT NULL,
+        channel_name     TEXT NOT NULL,
+        url              TEXT NOT NULL,
+        summary          TEXT,
+        published_at     TEXT,
+        duration_seconds INTEGER,
+        size_bytes       INTEGER NOT NULL,
+        shared_at        TEXT NOT NULL
+      );
+    `);
+    db.exec('PRAGMA user_version = 13');
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
@@ -743,6 +774,97 @@ export function getPendingAudioIds(): number[] {
   return (db.prepare(
     `SELECT id FROM videos WHERE audio_status = 'pending' ORDER BY added_at ASC`
   ).all() as { id: number }[]).map(r => r.id);
+}
+
+// ── Friends' AI Update feed ──────────────────────────────────────────────────
+
+export interface FeedShare {
+  id: number;
+  name: string;
+  token: string;
+  created_at: string;
+  last_feed_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface SharedEpisode {
+  video_id: number;
+  title: string;
+  channel_name: string;
+  url: string;
+  summary: string | null;
+  published_at: string | null;
+  duration_seconds: number | null;
+  size_bytes: number;
+  shared_at: string;
+}
+
+export function getFeedShares(): FeedShare[] {
+  return db.prepare('SELECT * FROM feed_shares WHERE revoked_at IS NULL ORDER BY id').all() as unknown as FeedShare[];
+}
+
+export function createFeedShare(name: string): FeedShare {
+  const info = db.prepare('INSERT INTO feed_shares (name, token) VALUES (?, ?)')
+    .run(name, randomBytes(24).toString('hex'));
+  return db.prepare('SELECT * FROM feed_shares WHERE id = ?').get(info.lastInsertRowid) as unknown as FeedShare;
+}
+
+export function revokeFeedShare(id: number): boolean {
+  return (db.prepare(
+    `UPDATE feed_shares SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? AND revoked_at IS NULL`
+  ).run(id).changes as number) > 0;
+}
+
+export function getFeedShareByToken(token: string): FeedShare | null {
+  return (db.prepare('SELECT * FROM feed_shares WHERE token = ? AND revoked_at IS NULL').get(token) as
+    unknown as FeedShare | undefined) ?? null;
+}
+
+export function stampFeedShare(id: number): void {
+  db.prepare(`UPDATE feed_shares SET last_feed_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ?`).run(id);
+}
+
+const SHARE_CUTOFF = `strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || ? || ' days')`;
+
+export function getSharedEpisodes(days: number): SharedEpisode[] {
+  return db.prepare(
+    `SELECT * FROM shared_episodes WHERE shared_at > ${SHARE_CUTOFF} ORDER BY shared_at DESC, video_id DESC`
+  ).all(days) as unknown as SharedEpisode[];
+}
+
+/** With `days`, an expired copy that the sweep has not removed yet does not count. */
+export function isEpisodeShared(videoId: number, days?: number): boolean {
+  return days === undefined
+    ? !!db.prepare('SELECT 1 AS n FROM shared_episodes WHERE video_id = ?').get(videoId)
+    : !!db.prepare(`SELECT 1 AS n FROM shared_episodes WHERE video_id = ? AND shared_at > ${SHARE_CUTOFF}`).get(videoId, days);
+}
+
+export function insertSharedEpisode(v: Video, sizeBytes: number, sharedAt: string): void {
+  db.prepare(`
+    INSERT OR IGNORE INTO shared_episodes
+      (video_id, title, channel_name, url, summary, published_at, duration_seconds, size_bytes, shared_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(v.id, v.title, v.channel_name, v.url, v.summary, v.published_at, v.audio_duration_seconds, sizeBytes, sharedAt);
+}
+
+export function deleteSharedEpisode(videoId: number): void {
+  db.prepare('DELETE FROM shared_episodes WHERE video_id = ?').run(videoId);
+}
+
+export function getExpiredSharedIds(days: number): number[] {
+  return (db.prepare(`SELECT video_id FROM shared_episodes WHERE shared_at <= ${SHARE_CUTOFF}`).all(days) as
+    { video_id: number }[]).map(r => r.video_id);
+}
+
+/** Ready, not in Trash, first ready within the window, and not copied yet. */
+export function getShareableVideoIds(source: string, days: number): number[] {
+  return (db.prepare(`
+    SELECT id FROM videos v
+    WHERE v.source = ? AND v.audio_status = 'ready' AND v.audio_added_at > ${SHARE_CUTOFF}
+      AND NOT EXISTS (SELECT 1 FROM video_labels WHERE video_id = v.id AND label_id = 2)
+      AND NOT EXISTS (SELECT 1 FROM shared_episodes WHERE video_id = v.id)
+    ORDER BY v.id
+  `).all(source, days) as { id: number }[]).map(r => r.id);
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────

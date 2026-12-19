@@ -117,6 +117,10 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 
 **`playlists`:** named snapshots of the current filter (not a frozen ID list).
 
+**`feed_shares`:** one row per friend: name, token, `last_feed_at`, `revoked_at`.
+
+**`shared_episodes`:** snapshot of an AI Update episode for friends. No foreign key to `videos`, because it outlives the original.
+
 **`sources`:** per-source `default_speed` and `display_name` (podcast title). Seeded: youtube, ars_technica, web, x, ai_update, spudtronomy.
 
 ### Migrations
@@ -133,6 +137,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 - **V10:** backfill `external_id`. Unique index `videos_source_external_id` once no duplicate keys remain.
 - **V11:** `ai_update` source row (podcast title “AI Update”)
 - **V12:** `spudtronomy` source row; moves existing `ai_update` rows with channel name Spudtronomy to it
+- **V13:** `feed_shares`, `shared_episodes`
 
 ---
 
@@ -266,9 +271,22 @@ Add: `POST /api/videos` — server classifies. For `source=x` it always previews
 | `GET` | `/api/videos/:id/audio/status` | |
 | `POST` | `/api/videos/:id/summary` | YouTube only |
 | `GET` | `/feed/:token/:sourceKey.xml` | RSS |
+| `GET` | `/feed/s/:token` | Friend's page. Also `/ai-update.xml` and `/audio/:id.m4a` (ranges). See Friend sharing. |
+| `GET/POST` | `/api/shares` | List / create (`{name}`). Tailnet only. |
+| `DELETE` | `/api/shares/:id` | Revoke a friend's link |
 | `GET` | `/audio/:id.m4a` | Stamps `audio_fetched_at` once |
 
 Labels, trash, settings, sources, playlists, categories match the routes in `src/server.ts`.
+
+### Friend sharing (AI Update)
+
+Settings → **Share AI Update**: type a name, tap Share, send the message. The friend opens the link and taps Add to Overcast or Add to Apple Podcasts, or copies the address. They do not need Tailscale.
+
+- Every AI Update episode is shared with every friend on the list. Spudtronomy and the other feeds are never shared.
+- When an episode's audio is ready, it is copied to `audio_shared/` (an APFS clone) and its details to `shared_episodes`. Finishing, trashing, or deleting the original does not affect the copy.
+- A copy lasts 30 days from when the audio was first ready. The hourly lifecycle run deletes expired copies and picks up any that were missed.
+- The link is the key. It can be forwarded. **Remove** makes the page, feed, and audio 404 for that friend only; episodes already downloaded stay on their phone.
+- “Last checked” is the last time a podcast app fetched the feed. Overcast checks from its own servers, so it does not mean the friend listened.
 
 ### AI Update and Spudtronomy episodes
 

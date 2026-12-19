@@ -32,7 +32,8 @@ import {
   probeAudioDuration, probePublishedAt, SAY_VOICE, episodeVoice, XaiTtsError,
 } from './audio';
 import { createEpisode, EpisodeError, isLoopbackAddress, isScriptSource } from './episode';
-import { buildFeedXml } from './feed';
+import { feedRouter } from './feedRoutes';
+import { shareApiRouter, shareEpisode, sweepSharedEpisodes } from './share';
 import {
   previewUrl, resolveSource, EMOJI_BY_SOURCE, normalizeUrl, externalIdFor,
   IngestError, formatFailure, isRetryableFailure,
@@ -345,6 +346,8 @@ async function finishAudioSuccess(video: { id: number; content_type: string; sou
   if (duration !== null) setAudioDuration(video.id, duration);
   if (video.content_type === 'article') setAudioVoice(video.id, episodeVoice(video.source_metadata).voice);
   markAudioReady(video.id);
+  // The hourly sweep retries a failed copy, so it must not fail the audio.
+  await shareEpisode(video.id).catch(e => console.error('[share] could not copy episode', video.id, e));
 }
 
 // ── Background audio generation queue ────────────────────────────────────────
@@ -445,6 +448,12 @@ function scheduleStripAudio(id: number): void {
 }
 
 async function runAudioLifecycle(): Promise<void> {
+  // Before anything is trashed, so an episode cannot lose its audio uncopied.
+  const shared = await sweepSharedEpisodes();
+  if (shared.added > 0 || shared.expired > 0) {
+    console.log(`[share] copied ${shared.added}, expired ${shared.expired}`);
+  }
+
   const settings = getSettings();
   const finishedHours = parseLifecycleInt(settings.lifecycle_trash_after_finished_hours, 24);
   const inactiveDays  = parseLifecycleInt(settings.lifecycle_inbox_inactive_days, 30);
@@ -560,24 +569,10 @@ app.use('/audio', (req: Request, _res: Response, next) => {
 });
 app.use('/audio', express.static(AUDIO_DIR, { maxAge: '7d' }));
 
-// ── Podcast feed (Overcast) ─────────────────────────────────────────────────
-// Token-gated, publicly exposed only via Tailscale Funnel on /feed/*.
-// 404 (not 403) on a bad token so the route's existence isn't confirmed to scanners.
-// Artwork is unguarded (not sensitive) but stays under /feed so it's covered
-// by the same Funnel path scope, in case Overcast's crawlers fetch it directly.
-app.use('/feed/icons', express.static(path.join(__dirname, '..', 'public', 'feed-icons'), { maxAge: '7d' }));
-
-// One feed per source_key (youtube/ars_technica/web/...) rather than per
-// content_type — matches the sources table's independent per-source speed
-// settings. Adding a future source (new `sources` row + a matching icon
-// file at public/feed-icons/<source_key>.png) needs no route changes here.
-app.get('/feed/:token/:sourceKey.xml', (req: Request, res: Response) => {
-  if (req.params.token !== process.env.FEED_TOKEN) { res.sendStatus(404); return; }
-  const source = getSources().find(s => s.source_key === req.params.sourceKey);
-  if (!source) { res.sendStatus(404); return; }
-  res.set('Content-Type', 'application/rss+xml; charset=utf-8');
-  res.send(buildFeedXml(source.source_key, source.display_name, `${source.source_key}.png`));
-});
+// ── Podcast feeds and friend sharing ────────────────────────────────────────
+// /feed is public through condor's Funnel (src/feedRoutes.ts). /api/shares is not.
+app.use('/feed', feedRouter);
+app.use('/api/shares', shareApiRouter);
 
 // Check / trigger audio generation
 app.post('/api/videos/:id/audio', async (req: Request, res: Response) => {

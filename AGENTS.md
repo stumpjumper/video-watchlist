@@ -6,8 +6,8 @@ Personal video/article watchlist server. Adopted from Claude on 2026-08-15 (form
 
 ## Stack
 
-- Node + TypeScript via `tsx` (no build step): `npm start` / `npm run dev` / `npm test` (`tsx --test src/ingest/*.test.ts src/feed.test.ts src/lifecycle.test.ts src/audio.test.ts src/calendarDate.test.ts src/dedupe.test.ts src/episode.test.ts src/spudtronomy.test.ts`)
-- Express, SQLite (`watchlist.db`, schema `PRAGMA user_version` = 12), plain HTML/CSS/JS SPA
+- Node + TypeScript via `tsx` (no build step): `npm start` / `npm run dev` / `npm test` (`node --import tsx --import ./src/testEnv.mjs --test src/ingest/*.test.ts src/feed.test.ts src/lifecycle.test.ts src/audio.test.ts src/calendarDate.test.ts src/dedupe.test.ts src/episode.test.ts src/spudtronomy.test.ts src/share.test.ts`)
+- Express, SQLite (`watchlist.db`, schema `PRAGMA user_version` = 13), plain HTML/CSS/JS SPA
 - Live branch: **`main`**.
 
 ## URLs / ports
@@ -18,7 +18,7 @@ Personal video/article watchlist server. Adopted from Claude on 2026-08-15 (form
 
 ## Runtime data (gitignored — copy, do not regenerate)
 
-`.env`, `certs/`, `watchlist.db`, `audio/` (Overcast enclosure `.m4a` files), `text/`, `logs/`, `node_modules/`.
+`.env`, `certs/`, `watchlist.db`, `audio/` (Overcast enclosure `.m4a` files), `audio_shared/` (friends' copies), `text/`, `logs/`, `node_modules/`.
 
 Overcast subscriptions use `FEED_TOKEN` + `PUBLIC_AUDIO_BASE_URL` + `PUBLIC_FEED_BASE_URL` in `.env`. Do not rotate the token or change those URLs.
 
@@ -43,6 +43,8 @@ Web extract uses `/Users/aal/.local/bin/trafilatura` (pipx; `TRAFILATURA` overri
 | `src/lifecycle.ts` | Inbox/Trash clocks (`lifecycle.test.ts`) |
 | `src/audio.ts` | TTS / yt-dlp audio |
 | `src/feed.ts` | Overcast RSS |
+| `src/feedRoutes.ts` | Everything under `/feed`: the whole public surface |
+| `src/share.ts`, `src/sharePage.ts` | Friends' AI Update feed: snapshots, `/api/shares`, share page |
 | `src/ingest/` | URL classify / preview / extract (YouTube, X, web) |
 | `public/app.js` | SPA router + views |
 | `public/player.js` | AudioEngine |
@@ -64,6 +66,12 @@ JS-only shells (no article in the HTML) fail `parse_failed` — do not reach for
 
 Lifecycle replaces the old 30-day generation TTL. Inbox auto-trash / audio-on-trash delay / Trash hard-delete are settings (`0` = that rule off, never “immediate”). Audio strips after the Trash delay; text is kept until the row is permanently deleted. Filed items are a library. Details in `README.md`.
 
+## Friend sharing
+
+Condor's Funnel exposes `/feed` and nothing else, so `src/feedRoutes.ts` is the whole public surface. Keep it read-only, and never put management routes there (`/api/shares` is tailnet only). Each friend has a token in `feed_shares`. It opens only `/feed/s/<token>` (page, `ai-update.xml`, `audio/<id>.m4a`). Never hand out `FEED_TOKEN`; it opens every feed. Do not log tokens.
+
+Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudioVideos`: the lifecycle would take episodes away when the owner finishes them. `shared_at` is the original's `audio_added_at`, so the 30 days are fixed and an expired copy is not shared again. Enclosures use `PUBLIC_FEED_BASE_URL`, not `PUBLIC_AUDIO_BASE_URL`. Only `ai_update` is shared.
+
 ## Conventions
 
 - Client JS is `.js` files only — never embed TypeScript in HTML/template strings.
@@ -71,8 +79,8 @@ Lifecycle replaces the old 30-day generation TTL. Inbox auto-trash / audio-on-tr
 - Bind `::`, not `0.0.0.0`.
 - iOS: no real navigation to `Content-Disposition` attachments (Blob download); do not intercept audio range requests in the SW.
 - Do not commit secrets, `certs/`, or the DB.
-- Bump `public/sw.js` `CACHE` on static changes (currently `v6-audio-v20`).
-- `npm test` imports `src/db.ts` through the audio and feed tests, so it opens the live `watchlist.db` and runs migrations. Dedupe tests set `WATCHLIST_DB` before that import. A fresh database has no legacy `played_at` column; that copy is guarded.
+- Bump `public/sw.js` `CACHE` on static changes (currently `v6-audio-v21`).
+- `npm test` never opens the live `watchlist.db`: `src/testEnv.mjs` gives each test process its own temp database and media folders. Running a test file without that import does open it and runs migrations. A fresh database has no legacy `played_at` column; that copy is guarded.
 - **When a feature is complete, update `README.md` in the same change** (ingest, audio, feed, UI, routes, schema, env vars). `README.md` is the human product/ops doc; this file is agent rules. Do not leave README as a historical snapshot. Do not revive `README_local.md` — machine facts that must be shared live here or in README.
 
 ## Leftovers (not urgent)

@@ -185,6 +185,9 @@ body {
 .settings-num:disabled { opacity: 0.4; }
 .settings-input { background: var(--bg-raised); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; padding: 6px 10px; width: 180px; }
 .settings-speed { background: var(--bg-raised); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; padding: 6px 10px; width: 80px; text-align: right; }
+.share-form { flex-wrap: nowrap; }
+.share-form .settings-input { flex: 1; width: auto; min-width: 0; font-size: 16px; }
+.share-form .btn, #share-list .btn { width: auto; flex-shrink: 0; padding: 8px 12px; font-size: 14px; white-space: nowrap; }
 .settings-save-btn { width: 100%; margin-top: 4px; }
 @media (max-width: 420px) {
   .settings-row { flex-wrap: wrap; }
