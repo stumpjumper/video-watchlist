@@ -115,7 +115,7 @@
   }
 
   // Shown in Settings. Bump together with CACHE in sw.js.
-  const APP_VERSION = 24;
+  const APP_VERSION = 25;
 
   const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update', spudtronomy: 'Spudtronomy' };
   function categoryDisplayName(s) {
@@ -1394,10 +1394,11 @@
   }
 
   async function sendShare(share) {
-    const text = 'Here’s a private link to my AI Update podcast. Tap it to add the show to Overcast or Apple Podcasts, or to copy the address for another app:';
+    const text = 'Here’s a private link to my AI Update podcast. Tap it to add the show to Overcast or Apple Podcasts, or to copy the address for another app: ' + share.url;
     if (navigator.share) {
       try {
-        await navigator.share({ text: text, url: share.url });
+        // One string, no separate url: Copy and Signal keep only the url and drop the text.
+        await navigator.share({ text: text });
         shareStatus('');
         return;
       } catch (e) {
@@ -1409,7 +1410,7 @@
         }
       }
     }
-    await copyText(text + ' ' + share.url);
+    await copyText(text);
     shareStatus('Message for ' + share.name + ' copied. Paste it into a text.');
   }
 

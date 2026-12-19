@@ -291,6 +291,7 @@ Settings → **Share AI Update**: type a name, tap Share, send the message. The 
 - Every AI Update episode is shared with every friend on the list. Spudtronomy and the other feeds are never shared.
 - When an episode's audio is ready, it is copied to `audio_shared/` (an APFS clone) and its details to `shared_episodes`. Finishing, trashing, or deleting the original does not affect the copy.
 - A copy lasts 30 days from when the audio was first ready. The hourly lifecycle run deletes expired copies and picks up any that were missed.
+- The message and link go to the share sheet as one text. With a separate `url`, Copy and Signal kept only the link.
 - The link is the key. It can be forwarded. **Remove** makes the page, feed, and audio 404 for that friend only; episodes already downloaded stay on their phone.
 - The name is a label for the owner only. It is not on the page, in the feed, in the message, or in the log.
 - “Last checked” is the last time a podcast app fetched the feed. Overcast checks from its own servers, so it does not mean the friend listened.
