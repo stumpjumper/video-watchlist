@@ -1,6 +1,6 @@
 # Video Watchlist
 
-Personal video/article watchlist server. Adopted from Claude on 2026-08-15 (former path: `/Users/nano/projects/video_watchlist`). Historical project notes remain in `CLAUDE.md`.
+Personal video/article watchlist server. Adopted from Claude on 2026-08-15 (former path: `/Users/nano/projects/video_watchlist`). This file is canonical; `CLAUDE.md` only imports it. Old notes, partly outdated, are in `docs/history.md`. iOS quirks are in `README.md`.
 
 **Runtime is aal on turbo** (cut over 2026-08-16 from `/Users/nano/projects/video_watchlist`). NanoClaw and Docker stay on nano — do not touch them.
 
@@ -80,6 +80,7 @@ Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudi
 - Bind `::`, not `0.0.0.0`. The app has no login: `refuseUntrusted` (`src/access.ts`) drops HTTPS connections that are not from this Mac or the tailnet. Keep it on any new listener. Refused addresses are logged once as `[access] refused`.
 - iOS: no real navigation to `Content-Disposition` attachments (Blob download); do not intercept audio range requests in the SW.
 - Do not commit secrets, `certs/`, or the DB.
+- Test client changes in a browser, but the owner's iPhone is the real check. If a change seems missing there, ask which version Settings shows, and whether Tailscale is on: the app opens from cache without it.
 - On static changes, bump `CACHE` in `public/sw.js` and `APP_VERSION` in `public/app.js` to the same number. `npm test` fails if they differ. Settings shows the running version.
 - `npm test` never opens the live `watchlist.db`: `src/testEnv.mjs` gives each test process its own temp database and media folders. Running a test file without that import does open it and runs migrations. A fresh database has no legacy `played_at` column; that copy is guarded.
 - **When a feature is complete, update `README.md` in the same change** (ingest, audio, feed, UI, routes, schema, env vars). `README.md` is the human product/ops doc; this file is agent rules. Do not leave README as a historical snapshot. Do not revive `README_local.md` — machine facts that must be shared live here or in README.

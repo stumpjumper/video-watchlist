@@ -380,6 +380,7 @@ Template: `.env.example`. Do not commit `.env`. Do not rotate feed token/URLs ca
 |------|------|
 | **`README.md`** | This file — product + ops, kept in lockstep with features |
 | **`AGENTS.md`** | Agent rules (runtime user, ports, ingest constraints) |
-| **`CLAUDE.md`** | Historical notes; prefer README + AGENTS for current truth |
+| **`CLAUDE.md`** | One line that imports `AGENTS.md` for Claude Code |
+| **`docs/history.md`** | Old notes, partly outdated; prefer README + AGENTS |
 | **`skill.md`** | NanoClaw HTTP add API |
 | **`skill-ai-update.md`** | Agent contract for posting an AI Update episode |
