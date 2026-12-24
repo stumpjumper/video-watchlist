@@ -24,7 +24,7 @@ describe('calendar date', () => {
         process.exit(1);
       }
       const spoken = spokenPublishedDate('2026-10-29');
-      if (spoken !== 'October 29, 2026') {
+      if (spoken !== 'Thursday, October 29, 2026') {
         console.error('spoken ' + spoken);
         process.exit(1);
       }

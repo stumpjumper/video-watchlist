@@ -34,7 +34,7 @@ export function formatStoredDate(
   return date.toLocaleDateString(locales, options);
 }
 
-/** Long date spoken in the TTS intro, for example "October 29, 2026". */
+/** Long date spoken in the TTS intro, for example "Thursday, October 29, 2026". */
 export function spokenPublishedDate(publishedAt: string | null | undefined): string | null {
-  return formatStoredDate(publishedAt, { year: 'numeric', month: 'long', day: 'numeric' });
+  return formatStoredDate(publishedAt, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 }

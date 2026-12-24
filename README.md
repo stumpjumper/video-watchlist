@@ -205,7 +205,7 @@ Dispatch on **`content_type`**:
 | `ai_update` / `spudtronomy` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. Pause tags are converted for the engine: `[[slnc N]]` becomes `[pause]`, or `[long-pause]` from 1600 ms, for xAI. `[pause]` / `[long-pause]` become `[[slnc 700]]` / `[[slnc 1600]]` for `say`. Each engine reads the other's tags aloud. |
 | `video` | `yt-dlp -x --audio-format m4a` → `audio/<id>.m4a`. YouTube also tries captions (`saveYouTubeTranscript`); X video skips that. |
 
-The spoken intro is the title, then the publication date. A `YYYY-MM-DD` `published_at` is that calendar day. A value that includes a time is formatted in local time. The same rule is used for dates on the card, in the reader, and in the feed's Published line. Already generated audio is not re-recorded.
+The spoken intro is the title, then the publication date with its weekday ("Wednesday, December 23, 2026"). A `YYYY-MM-DD` `published_at` is that calendar day. A value that includes a time is formatted in local time. The same rule is used for dates on the card, in the reader, and in the feed's Published line. Already generated audio is not re-recorded.
 
 Duration via `/usr/bin/afinfo`. Status: `pending` → `generating` → `ready` (or `failed`). Queue is sequential, 5-minute retry, max 5 attempts, re-queued on startup.
 
