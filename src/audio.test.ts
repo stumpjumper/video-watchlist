@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { spokenPublishedDate } from './calendarDate';
 import {
   parseWav, writePcmWav, silentPcmWav, concatPcmWavs,
-  renderArticleAudio, SAY_CLOSER_SILENCE_SEC, buildAudioHeader, pauseTagsFor,
+  renderArticleAudio, SAY_CLOSER_SILENCE_SEC, buildAudioHeader, pauseTagsFor, episodeIntro,
 } from './audio';
 
 const execFileAsync = promisify(execFile);
@@ -28,6 +28,17 @@ describe('spoken header', () => {
       `Spudtronomy. ${spokenPublishedDate('2026-10-29')}`,
     );
     assert.equal(buildAudioHeader('Spudtronomy', null), 'Spudtronomy');
+  });
+});
+
+describe('episodeIntro', () => {
+  it('speaks both parts unless one is turned off', () => {
+    const both = { title: true, date: true };
+    assert.deepEqual(episodeIntro(null), both);
+    assert.deepEqual(episodeIntro('not json'), both);
+    assert.deepEqual(episodeIntro('{"tts":"xai","voice":"ara"}'), both);
+    assert.deepEqual(episodeIntro('{"tts":"say","speak_title":false}'), { title: false, date: true });
+    assert.deepEqual(episodeIntro('{"tts":"say","speak_date":false}'), { title: true, date: false });
   });
 });
 

@@ -205,7 +205,7 @@ Dispatch on **`content_type`**:
 | `ai_update` / `spudtronomy` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. Pause tags are converted for the engine: `[[slnc N]]` becomes `[pause]`, or `[long-pause]` from 1600 ms, for xAI. `[pause]` / `[long-pause]` become `[[slnc 700]]` / `[[slnc 1600]]` for `say`. Each engine reads the other's tags aloud. |
 | `video` | `yt-dlp -x --audio-format m4a` → `audio/<id>.m4a`. YouTube also tries captions (`saveYouTubeTranscript`); X video skips that. |
 
-The spoken intro is the title, then the publication date with its weekday ("Wednesday, December 23, 2026"). A `YYYY-MM-DD` `published_at` is that calendar day. A value that includes a time is formatted in local time. The same rule is used for dates on the card, in the reader, and in the feed's Published line. Already generated audio is not re-recorded.
+The spoken intro is the title, then the publication date with its weekday ("Wednesday, December 23, 2026"). A `YYYY-MM-DD` `published_at` is that calendar day. A value that includes a time is formatted in local time. The same rule is used for dates on the card, in the reader, and in the feed's Published line. Already generated audio is not re-recorded. An episode's sender can turn off the title or the date (`speak_title`, `speak_date`), for a script or title that already says it. The choice is kept in `source_metadata`, so a re-render keeps it. Articles always get both.
 
 Duration via `/usr/bin/afinfo`. Status: `pending` → `generating` → `ready` (or `failed`). Queue is sequential, 5-minute retry, max 5 attempts, re-queued on startup.
 
@@ -310,9 +310,11 @@ The channel name picks the feed: `Spudtronomy` (any case) is stored as `source=s
 | `channel_name` | yes | Creator name. Feed author / subtitle. |
 | `published_at` | yes | `YYYY-MM-DD` creation date. Spoken as that calendar day. |
 | `voice` | no | `say` (default, `SAY_VOICE`) or `ara`, `eve`, `rex`, `sal`, `leo`. |
+| `speak_title` | no | Boolean, default `true`. `false` leaves the title out of the spoken intro. |
+| `speak_date` | no | Boolean, default `true`. `false` leaves the date out of the spoken intro. |
 | `summary` | no | Optional HTML, CDATA-wrapped in the feed. |
 
-**201** is a new Inbox row (`content_type=article`, emoji 🤖) and audio is queued even if `audio_on_add` is off. **200** is the existing row for that origin, including Trash. Text and audio are left as they were. An xAI voice with no `XAI_API_KEY_WATCHLIST` is **400** and inserts nothing. Poll `GET /api/videos/:id/audio/status`.
+**201** is a new Inbox row (`content_type=article`, emoji 🤖) and audio is queued even if `audio_on_add` is off. **200** is the existing row for that origin, including Trash. Text and audio are left as they were. An xAI voice with no `XAI_API_KEY_WATCHLIST` is **400** and inserts nothing, and so is a `speak_title` or `speak_date` that is not a JSON boolean. Poll `GET /api/videos/:id/audio/status`.
 
 The add-by-URL form does not offer AI Update or Spudtronomy. A pasted link cannot be filed onto these feeds.
 

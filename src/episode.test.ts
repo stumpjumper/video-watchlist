@@ -108,6 +108,64 @@ describe('origin url is stored, not fetched', () => {
   });
 });
 
+describe('spoken intro toggles', () => {
+  it('stores only what the caller turned off', async () => {
+    const make = async (slug: string, extra: object) => {
+      const { video } = await createEpisode({ ...base, url: `https://example.com/${slug}`, ...extra });
+      return JSON.parse(video.source_metadata!);
+    };
+    assert.deepEqual(await make('intro-default', {}), { tts: 'say' });
+    assert.deepEqual(await make('intro-on', { speak_title: true, speak_date: true }), { tts: 'say' });
+    assert.deepEqual(await make('intro-no-date', { speak_date: false }), { tts: 'say', speak_date: false });
+    assert.deepEqual(
+      await make('intro-none', { speak_title: false, speak_date: false }),
+      { tts: 'say', speak_title: false, speak_date: false },
+    );
+  });
+
+  it('rejects a value that is not a boolean, and stores nothing', async () => {
+    const beforeCount = getVideos().length;
+    for (const bad of ['false', 0, null]) {
+      await assert.rejects(
+        () => createEpisode({ ...base, url: 'https://example.com/intro-bad', speak_title: bad }),
+        (err: unknown) => err instanceof EpisodeError && err.status === 400 && /speak_title/.test(err.message),
+      );
+    }
+    assert.equal(getVideos().length, beforeCount);
+  });
+
+  it('speaks only the parts left on', async () => {
+    process.env.XAI_API_KEY_WATCHLIST = 'test-key-not-real';
+    const prev = globalThis.fetch;
+    const spoken: string[] = [];
+    globalThis.fetch = async (_url, init) => {
+      spoken.push(JSON.parse(String(init?.body)).text);
+      return new Response('{}', { status: 400, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const { generateEpisodeAudio } = await import('./audio.ts');
+      for (const [slug, extra] of [
+        ['speak-both', {}],
+        ['speak-title', { speak_date: false }],
+        ['speak-date', { speak_title: false }],
+        ['speak-none', { speak_title: false, speak_date: false }],
+      ] as const) {
+        const { video } = await createEpisode({ ...base, url: `https://example.com/${slug}`, voice: 'ara', ...extra });
+        await assert.rejects(() => generateEpisodeAudio(video.id, video.title, video.published_at, video.source_metadata));
+      }
+    } finally {
+      globalThis.fetch = prev;
+      delete process.env.XAI_API_KEY_WATCHLIST;
+    }
+    assert.deepEqual(spoken, [
+      'Morning note. Wednesday, October 28, 2026\n\nFirst script.',
+      'Morning note\n\nFirst script.',
+      'Wednesday, October 28, 2026\n\nFirst script.',
+      'First script.',
+    ]);
+  });
+});
+
 describe('ai_update is not a URL-add source', () => {
   it('classifies a web URL as web even if the client asks for ai_update', () => {
     assert.equal(resolveSource('https://example.com/story', 'ai_update').source, 'web');

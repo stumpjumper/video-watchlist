@@ -382,6 +382,18 @@ export function episodeVoice(sourceMetadata: string | null): { tts: 'say' | 'xai
   return { tts: 'say', voice: SAY_VOICE };
 }
 
+export type EpisodeIntro = { title: boolean; date: boolean };
+
+/** Which parts of the spoken intro the episode's sender kept. Both, unless turned off. */
+export function episodeIntro(sourceMetadata: string | null): EpisodeIntro {
+  try {
+    const meta = JSON.parse(sourceMetadata || '') as { speak_title?: unknown; speak_date?: unknown } | null;
+    return { title: meta?.speak_title !== false, date: meta?.speak_date !== false };
+  } catch {
+    return { title: true, date: true };
+  }
+}
+
 // ── YouTube transcripts ──────────────────────────────────────────────────────
 // Saved to text/<id>.txt — the same cache articles use, so the /api text
 // endpoint, reader display, and lifecycle deletion all apply unchanged.
@@ -541,7 +553,8 @@ export async function generateEpisodeAudio(
   if (!existsSync(AUDIO_DIR)) await mkdir(AUDIO_DIR, { recursive: true });
   const text = await readCachedText(id);
   if (!text?.trim()) throw new Error('episode has no text to speak');
-  const header = buildAudioHeader(title, publishedAt);
+  const intro = episodeIntro(sourceMetadata);
+  const header = buildAudioHeader(intro.title ? title : undefined, intro.date ? publishedAt : null);
   const choice = episodeVoice(sourceMetadata);
   const body = pauseTagsFor(text, choice.tts);
   const audioText = header ? `${header}\n\n${body}` : body;

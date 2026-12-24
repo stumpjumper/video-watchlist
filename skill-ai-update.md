@@ -28,9 +28,22 @@ One episode is one origin. Use that page's own URL, the creator's name, and the 
 | `channel_name` | yes | Creator's name, as shown on the source. |
 | `published_at` | yes | Source creation date, `YYYY-MM-DD`. |
 | `voice` | no | Omit it, or send `say`. Send `ara`, `eve`, `rex`, `sal`, or `leo` only when the task names that voice. |
+| `speak_title` | no | `false` leaves the title out of the spoken intro. Default `true`. |
+| `speak_date` | no | `false` leaves the date out of the spoken intro. Default `true`. |
 | `summary` | no | Short HTML note for the episode description. It is not spoken. |
 
-`text` is the only thing spoken, after a spoken title and date. The spoken date is the `published_at` calendar day. Do not put the script in `summary`.
+The episode opens with a spoken title and date, then `text`. Nothing else is spoken. The spoken date is the `published_at` calendar day. Do not put the script in `summary`.
+
+Turn off the part of the intro that would be heard twice:
+
+| Your script or title | Send |
+|---|---|
+| The script starts straight into the content | neither field |
+| The title already contains the date | `"speak_date": false` |
+| The script opens by naming the show or the title ("Here's today's World of AI") | `"speak_title": false` |
+| The script has its own full opening | both `false` |
+
+Send real JSON booleans. The string `"false"` is rejected with 400. `title` and `published_at` are still required. The choice is fixed when the episode is created: posting the same origin again does not change it.
 
 A blank line between paragraphs is enough. For a longer pause, put `[pause]` (about 0.8 s) or `[long-pause]` (about 1.8 s) on its own line. They work with every voice: the server converts them for `say`. Do not use SSML or other markup.
 

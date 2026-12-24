@@ -3,7 +3,7 @@
 
 import { mkdir, writeFile } from 'fs/promises';
 import { addVideoDeduped, getVideoById, hardDelete, savePublishedAt, type Video } from './db';
-import { textDir, textPath } from './audio';
+import { textDir, textPath, type EpisodeIntro } from './audio';
 import { canonicalPageUrl, classifyUrl, externalIdFor } from './ingest/classify';
 
 export const AI_UPDATE_SOURCE = 'ai_update';
@@ -46,10 +46,21 @@ export function parseEpisodeVoice(raw: unknown): EpisodeVoice {
   throw new EpisodeError(400, `voice must be "say" or one of: ${XAI_VOICES.join(', ')}`);
 }
 
-export function episodeMetadata(voice: EpisodeVoice): string {
-  return voice.tts === 'xai'
-    ? JSON.stringify({ tts: 'xai', voice: voice.voice })
-    : JSON.stringify({ tts: 'say' });
+/** Intro toggle: absent means on. Only a real boolean is accepted, so `"false"` is not read as on. */
+function parseToggle(body: Record<string, unknown>, key: string): boolean {
+  const raw = body[key];
+  if (raw === undefined) return true;
+  if (typeof raw !== 'boolean') throw new EpisodeError(400, `${key} must be true or false`);
+  return raw;
+}
+
+/** Stored on the row so a retry or re-render keeps the caller's choices. Only an "off" toggle is written. */
+export function episodeMetadata(voice: EpisodeVoice, intro: EpisodeIntro): string {
+  return JSON.stringify({
+    ...voice,
+    ...(intro.title ? {} : { speak_title: false }),
+    ...(intro.date ? {} : { speak_date: false }),
+  });
 }
 
 function requiredString(body: Record<string, unknown>, key: string): string {
@@ -108,6 +119,7 @@ export async function createEpisode(body: unknown): Promise<{ video: Video; crea
   if (voice.tts === 'xai' && !process.env.XAI_API_KEY_WATCHLIST?.trim()) {
     throw new EpisodeError(400, 'XAI_API_KEY_WATCHLIST is not set');
   }
+  const intro = { title: parseToggle(rec, 'speak_title'), date: parseToggle(rec, 'speak_date') };
   const summary = typeof rec.summary === 'string' && rec.summary.trim() ? rec.summary.trim() : undefined;
 
   const { video, created } = addVideoDeduped(
@@ -118,7 +130,7 @@ export async function createEpisode(body: unknown): Promise<{ video: Video; crea
     summary,
     episodeSourceFor(channel),
     'article',
-    episodeMetadata(voice),
+    episodeMetadata(voice, intro),
     externalId,
   );
   if (!created) return { video, created: false };
