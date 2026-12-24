@@ -74,11 +74,7 @@ export function buildFeedXml(sourceKey: string, channelTitle: string, iconFile: 
     try { length = statSync(audioPath(v.id)).size; } catch {}
 
     // Creation date, not added date — Overcast sorts episodes by pubDate.
-    // Guard against an unparseable stored published_at: added_at is always
-    // server-stamped ISO and safe.
-    let pubDateMs = Date.parse(v.published_at ?? v.added_at);
-    if (isNaN(pubDateMs)) pubDateMs = Date.parse(v.added_at);
-    const pubDate = new Date(pubDateMs).toUTCString();
+    const pubDate = itemPubDate(v.published_at, v.added_at);
     const enclosureUrl = `${PUBLIC_AUDIO_BASE_URL}${audioUrl(v.id)}`;
     const duration = formatDuration(v.audio_duration_seconds);
     const description = buildDescription(v, length, v.audio_duration_seconds);
@@ -115,13 +111,22 @@ export function buildFeedXml(sourceKey: string, channelTitle: string, iconFile: 
 `;
 }
 
-function sharedPubDate(e: SharedEpisode): string {
-  const shared = Date.parse(e.shared_at);
-  // A date-only value is a calendar day. Noon UTC is that day across the US and
-  // Europe. Never later than shared_at: podcast apps can hide future episodes.
-  const raw = e.published_at && /^\d{4}-\d{2}-\d{2}$/.test(e.published_at) ? `${e.published_at}T12:00:00Z` : e.published_at;
+/**
+ * RSS pubDate for an item. A date-only published_at is a calendar day: as UTC
+ * midnight it showed a day early in America/Denver, so use noon UTC, which is
+ * that day across the US and Europe. Never later than `ceiling` (a server-stamped
+ * ISO time, also the fallback for an unparseable published_at): podcast apps can
+ * hide future episodes.
+ */
+export function itemPubDate(publishedAt: string | null, ceiling: string): string {
+  const max = Date.parse(ceiling);
+  const raw = publishedAt && /^\d{4}-\d{2}-\d{2}$/.test(publishedAt) ? `${publishedAt}T12:00:00Z` : publishedAt;
   const published = raw ? Date.parse(raw) : NaN;
-  return new Date(isNaN(published) ? shared : Math.min(published, shared)).toUTCString();
+  return new Date(isNaN(published) ? max : Math.min(published, max)).toUTCString();
+}
+
+function sharedPubDate(e: SharedEpisode): string {
+  return itemPubDate(e.published_at, e.shared_at);
 }
 
 /** The AI Update feed for one friend. `baseUrl` is their /feed/s/<token> address. */

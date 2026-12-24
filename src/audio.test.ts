@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { spokenPublishedDate } from './calendarDate';
 import {
   parseWav, writePcmWav, silentPcmWav, concatPcmWavs,
-  renderArticleAudio, SAY_CLOSER_SILENCE_SEC, buildAudioHeader,
+  renderArticleAudio, SAY_CLOSER_SILENCE_SEC, buildAudioHeader, pauseTagsFor,
 } from './audio';
 
 const execFileAsync = promisify(execFile);
@@ -28,6 +28,27 @@ describe('spoken header', () => {
       `Spudtronomy. ${spokenPublishedDate('2026-10-29')}`,
     );
     assert.equal(buildAudioHeader('Spudtronomy', null), 'Spudtronomy');
+  });
+});
+
+describe('pauseTagsFor', () => {
+  it('turns Mac slnc tags into xAI pauses', () => {
+    assert.equal(
+      pauseTagsFor('One.\n[[slnc 800]]\nTwo. [[ SLNC 1600 ]] Three.', 'xai'),
+      'One.\n[pause]\nTwo. [long-pause] Three.',
+    );
+  });
+
+  it('turns xAI pauses into Mac slnc tags', () => {
+    assert.equal(
+      pauseTagsFor('One. [pause] Two.\n[long-pause]\nThree.', 'say'),
+      'One. [[slnc 700]] Two.\n[[slnc 1600]]\nThree.',
+    );
+  });
+
+  it('leaves each engine its own tags', () => {
+    assert.equal(pauseTagsFor('A [pause] B [long-pause] C', 'xai'), 'A [pause] B [long-pause] C');
+    assert.equal(pauseTagsFor('A [[slnc 800]] B', 'say'), 'A [[slnc 800]] B');
   });
 });
 

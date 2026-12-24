@@ -32,6 +32,8 @@ One episode is one origin. Use that page's own URL, the creator's name, and the 
 
 `text` is the only thing spoken, after a spoken title and date. The spoken date is the `published_at` calendar day. Do not put the script in `summary`.
 
+A blank line between paragraphs is enough. For a longer pause, put `[pause]` (about 0.8 s) or `[long-pause]` (about 1.8 s) on its own line. They work with every voice: the server converts them for `say`. Do not use SSML or other markup.
+
 ```bash
 python3 - <<'PY'
 import json, urllib.request

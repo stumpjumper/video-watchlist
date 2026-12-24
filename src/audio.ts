@@ -517,6 +517,20 @@ export async function generateAudio(id: number, url: string, title?: string, pub
   await renderArticleAudio(audioText, audioPath(id));
 }
 
+// Each engine speaks the other's pause tags aloud: xAI read `[[slnc 800]]` as
+// "SLNC 800". Producers may send either form; translate to the engine's own.
+export const LONG_PAUSE_MS = 1600;
+
+export function pauseTagsFor(text: string, tts: 'say' | 'xai'): string {
+  if (tts === 'xai') {
+    return text.replace(/\[\[\s*slnc\s+(\d+)\s*\]\]/gi, (_m, ms: string) =>
+      Number(ms) >= LONG_PAUSE_MS ? '[long-pause]' : '[pause]');
+  }
+  return text
+    .replace(/\[long-pause\]/gi, `[[slnc ${LONG_PAUSE_MS}]]`)
+    .replace(/\[pause\]/gi, '[[slnc 700]]');
+}
+
 /** Speak text already stored for an AI Update episode. Does not fetch the origin URL. */
 export async function generateEpisodeAudio(
   id: number,
@@ -528,8 +542,9 @@ export async function generateEpisodeAudio(
   const text = await readCachedText(id);
   if (!text?.trim()) throw new Error('episode has no text to speak');
   const header = buildAudioHeader(title, publishedAt);
-  const audioText = header ? `${header}\n\n${text}` : text;
   const choice = episodeVoice(sourceMetadata);
+  const body = pauseTagsFor(text, choice.tts);
+  const audioText = header ? `${header}\n\n${body}` : body;
   if (choice.tts === 'xai') {
     await renderXaiAudio(audioText, audioPath(id), choice.voice);
   } else {

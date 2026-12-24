@@ -102,7 +102,7 @@ Do not buy the X API, add Playwright, or stitch X threads unless asked.
 | `source` | `youtube` \| `ars_technica` \| `x` \| `web` \| `ai_update` \| `spudtronomy` (or a custom slug) |
 | `external_id` | Dedupe key with `source`. YouTube video id, X status id, or canonical page URL. Unique when set. |
 | `content_type` | `video` \| `article` |
-| `published_at` | Creation date. Filled during audio production (`yt-dlp` upload date, or extractor date). Feed `<pubDate>` is `published_at ?? added_at`. |
+| `published_at` | Creation date. Filled during audio production (`yt-dlp` upload date, or extractor date). Feed `<pubDate>` is `published_at ?? added_at`, never later than `added_at`. A `YYYY-MM-DD` value is noon UTC, so Overcast shows that calendar day (midnight UTC showed a day early in Mountain time). |
 | `summary` | AI HTML summary (YouTube, OpenRouter) |
 | `audio_status` | `none` \| `pending` \| `generating` \| `ready` \| `failed` \| `deleted` |
 | `audio_error` | Set on `failed` |
@@ -202,7 +202,7 @@ Dispatch on **`content_type`**:
 | `content_type` | Path |
 |----------------|------|
 | `article` | `extractDocument(url)` → `text/<id>.txt` → `say` (body) → 2s silence → `say` closer in `SAY_CLOSER_VOICE` (“Article audio complete.”) → 2s silence → `afconvert` → `audio/<id>.m4a`. Records `audio_voice` (body). Closer is audio-only, not stored in the text cache. Existing m4a are unchanged until regenerated. |
-| `ai_update` / `spudtronomy` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. |
+| `ai_update` / `spudtronomy` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. Pause tags are converted for the engine: `[[slnc N]]` becomes `[pause]`, or `[long-pause]` from 1600 ms, for xAI. `[pause]` / `[long-pause]` become `[[slnc 700]]` / `[[slnc 1600]]` for `say`. Each engine reads the other's tags aloud. |
 | `video` | `yt-dlp -x --audio-format m4a` → `audio/<id>.m4a`. YouTube also tries captions (`saveYouTubeTranscript`); X video skips that. |
 
 The spoken intro is the title, then the publication date. A `YYYY-MM-DD` `published_at` is that calendar day. A value that includes a time is formatted in local time. The same rule is used for dates on the card, in the reader, and in the feed's Published line. Already generated audio is not re-recorded.
