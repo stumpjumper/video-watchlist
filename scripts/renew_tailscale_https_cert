@@ -1,5 +1,8 @@
 #!/bin/zsh
 
+# Standalone Node first: Homebrew library upgrades broke its node (2026-12-25).
+export PATH=/usr/local/lib/node-servers/current/bin:$PATH
+
 CERT_DIR=/Users/aal/projects/grok_video_watchlist/certs
 PROJECT_DIR=/Users/aal/projects/grok_video_watchlist
 HOSTNAME=turbo.taild6cb04.ts.net
