@@ -45,7 +45,7 @@ HTTPS is on **4443** so the process does not need root for 443. Certs in `certs/
 | Path | Role |
 |------|------|
 | `src/server.ts` | Express routes, audio queue, lifecycle, feed route |
-| `src/db.ts` | SQLite + migrations (`PRAGMA user_version` = **10**) |
+| `src/db.ts` | SQLite + migrations (`PRAGMA user_version` = **14**) |
 | `src/lifecycle.ts` | Inbox/Trash clocks (queries + stamps); `lifecycle.test.ts` |
 | `src/audio.ts` | Article TTS + yt-dlp native-audio download, transcripts, duration |
 | `src/feed.ts` | Overcast RSS 2.0 + iTunes namespace |
@@ -88,7 +88,7 @@ Do not buy the X API, add Playwright, or stitch X threads unless asked.
 
 ## Database
 
-**File:** `watchlist.db` (gitignored). Schema via `PRAGMA user_version` (currently **10**).
+**File:** `watchlist.db` (gitignored). Schema via `PRAGMA user_version` (currently **14**).
 
 ### `videos`
 
