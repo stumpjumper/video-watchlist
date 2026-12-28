@@ -250,7 +250,7 @@ Do not rotate `FEED_TOKEN` or change those public URLs without resubscribing Ove
 |-------|--------|------|----------|
 | Text | `text/<id>.txt` | Article extract or YouTube transcript | Until the row is permanently deleted (not on Trash) |
 | Audio | `audio/<id>.m4a` | TTS or yt-dlp | Until Trash (filed library: until manual trash) |
-| Browser | SW cache `v6-audio-v19` | Precached full m4a + static assets | Until `CACHE` bump |
+| Browser | SW cache `v6-audio-v26` | Precached full m4a + static assets | Until `CACHE` bump |
 
 SW **must not** intercept audio **range** requests (iOS streaming; caching 206 corrupts playback). API is network-only.
 
@@ -261,6 +261,8 @@ SW **must not** intercept audio **range** requests (iOS streaming; caching 206 c
 Preview: `GET /api/preview?url=` — YouTube oEmbed, X Relay parse, or web title. Failures `{ error, code, retryable }`. Regular X posts return 200 with `warning.code = not_article`; `POST /api/videos` then 400s those.
 
 Add: `POST /api/videos` — server classifies. For `source=x` it always previews on a **new** row (even if title is filled), stamps `content_type` from that, normalizes `/video/N` off the URL. A repeat of the same YouTube id, X status id, or canonical article URL returns **200** with the existing row and does not overwrite it or queue audio. A Trash match is returned as-is (not restored). **201** is a new row.
+
+Add screen errors: if the server cannot be reached (the app still opens from cache), it says “Can't reach the server. Is Tailscale on?” and Add can be tapped again. If the server refuses the URL, its own `error` text is shown.
 
 | Method | Path | Notes |
 |--------|------|--------|

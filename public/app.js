@@ -115,7 +115,7 @@
   }
 
   // Shown in Settings. Bump together with CACHE in sw.js.
-  const APP_VERSION = 25;
+  const APP_VERSION = 26;
 
   const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update', spudtronomy: 'Spudtronomy' };
   function categoryDisplayName(s) {
@@ -1065,9 +1065,18 @@
   document.getElementById('add-emoji').addEventListener('input', e => { e.target.dataset.userEdited = '1'; });
   document.getElementById('add-title').addEventListener('input', updateAddBtn);
 
+  // The app opens from cache, so the Add screen can be up while the server is not.
+  const SERVER_UNREACHABLE = "Can't reach the server. Is Tailscale on?";
+
   async function fetchPreview(url, gen) {
+    let res;
     try {
-      const res = await fetch('/api/preview?url=' + encodeURIComponent(url));
+      res = await fetch('/api/preview?url=' + encodeURIComponent(url));
+    } catch {
+      if (gen === previewGen) setFetchStatus(SERVER_UNREACHABLE, 'err');
+      return;
+    }
+    try {
       const data = await res.json().catch(() => ({}));
       if (gen !== previewGen) return;
       if (!res.ok) {
@@ -1120,10 +1129,17 @@
     btn.disabled = true; btn.textContent = 'Adding…';
     previewGen++;
     clearTimeout(previewTimer);
-    const res = await fetch('/api/videos', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, title, channel_name: channel, emoji, source, content_type }),
-    });
+    let res;
+    try {
+      res = await fetch('/api/videos', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, title, channel_name: channel, emoji, source, content_type }),
+      });
+    } catch {
+      btn.disabled = false; btn.textContent = 'Add to watchlist';
+      setFetchStatus(SERVER_UNREACHABLE, 'err');
+      return;
+    }
     if (res.ok) {
       const data = await res.json().catch(() => null);
       const trashed = res.status === 200 && data?.labels?.some(l => l.label_id === 2);
@@ -1136,7 +1152,8 @@
     }
     else {
       btn.disabled = false; btn.textContent = 'Add to watchlist';
-      setFetchStatus('Error adding — try again', 'err');
+      const data = await res.json().catch(() => null);
+      setFetchStatus(data?.error || 'Error adding — try again', 'err');
     }
   });
   document.getElementById('btn-add-cancel').addEventListener('click', closeAddModal);
