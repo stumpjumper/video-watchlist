@@ -46,6 +46,7 @@ Web extract uses `/Users/aal/.local/bin/trafilatura` (pipx; `TRAFILATURA` overri
 | `src/audio.ts` | TTS / yt-dlp audio |
 | `src/feed.ts` | Overcast RSS |
 | `src/feedRoutes.ts` | Everything under `/feed`: the whole public surface |
+| `DESIGN.md` | Why: past decisions and rejected ideas |
 | `src/share.ts`, `src/sharePage.ts` | Friends' AI Update feed: snapshots, `/api/shares`, share page |
 | `src/ingest/` | URL classify / preview / extract (YouTube, X, web) |
 | `public/app.js` | SPA router + views |
@@ -65,21 +66,31 @@ JS-only shells (no article in the HTML) fail `parse_failed` — do not reach for
 
 `POST /api/videos` is idempotent on `(source, external_id)`: YouTube video id, X status id, or canonical page URL. A duplicate returns **200** with the existing row (Trash included — do not resurrect) and does not queue audio. **201** means newly inserted. `skill.md` is the agent contract: 200 is `(already on watchlist)`, not a failure.
 
-`produceAudio` dispatches on `isScriptSource(source)` — `ai_update` and `spudtronomy` (cached script, no page fetch; Mac `say` without the closer, or xAI via `XAI_API_KEY_WATCHLIST`), else `content_type === 'video'` (yt-dlp) vs article (TTS). Article TTS (`renderArticleAudio`) appends 2s silence + Daniel “Article audio complete.” + 2s silence; not stored in the text cache; existing m4a until regen. An article added with an xAI `voice` (Add screen or `POST /api/videos`) keeps it in `source_metadata` and gets the same closer; `voice` omitted (articles and episodes) means `sources.default_voice`, resolved when the item is added; NULL there means the source has no TTS. Native video is unchanged. X native video is stamped `content_type=video` at add time; do not re-`extractDocument` just to read `nativeAudio`. Transcript sweep is youtube-only. The mini-player does not play `beep.wav` on `ended`. `POST /api/episodes` is loopback-only; it files channel name `Spudtronomy` under `spudtronomy` and everything else under `ai_update` (`episodeSourceFor`). `speak_title` / `speak_date` (episodes only, default on) drop that part of the spoken intro; only an "off" is written to `source_metadata`. Episode scripts go through `pauseTagsFor`: each engine speaks the other's pause tags aloud (xAI said "SLNC 800"), so `[[slnc N]]` ↔ `[pause]` / `[long-pause]` is translated per engine. `ara` honours `[pause]` (~0.8 s) and `[long-pause]` (~1.8 s), measured. Re-rendering an existing episode: delete `audio/<id>.m4a` and, for a shared one, its `shared_episodes` row + `audio_shared/<id>.m4a` (otherwise friends keep the old copy), then `POST /api/videos/:id/audio`. `audio_added_at` is kept. Overcast will not re-download a changed file on its own.
+### Audio
 
-Lifecycle replaces the old 30-day generation TTL. Inbox auto-trash / audio-on-trash delay / Trash hard-delete are settings (`0` = that rule off, never “immediate”). Audio strips after the Trash delay; text is kept until the row is permanently deleted. Filed items are a library. Details in `README.md`.
+- `produceAudio` dispatches on `isScriptSource(source)` first: `ai_update` and `spudtronomy` speak the cached script, with no page fetch and no closer. Otherwise `content_type === 'video'` is yt-dlp, and an article is TTS.
+- Article TTS (`renderArticleAudio`) appends 2s silence + Daniel “Article audio complete.” + 2s silence, for Mac and xAI voices. It is not stored in the text cache. Existing m4a stay as they are until regenerated. The mini-player does not play `beep.wav` on `ended`.
+- Voices are Mac `say` or xAI (`XAI_API_KEY_WATCHLIST`). A `voice` named in the request always wins, for articles and episodes. Omitted means `sources.default_voice`, resolved when the item is added; NULL there means the source has no TTS. An xAI choice is kept in `source_metadata`.
+- X native video is stamped `content_type=video` at add time; do not re-`extractDocument` just to read `nativeAudio`. Transcript sweep is youtube-only.
+- `POST /api/episodes` is loopback-only. It files channel name `Spudtronomy` under `spudtronomy` and everything else under `ai_update` (`episodeSourceFor`). `speak_title` / `speak_date` (episodes only, default on) drop that part of the spoken intro; only an "off" is written to `source_metadata`.
+- Episode scripts go through `pauseTagsFor`, which translates `[[slnc N]]` ↔ `[pause]` / `[long-pause]` per engine. Never send one engine the other's tags: it speaks them aloud.
+- Re-rendering an existing episode: delete `audio/<id>.m4a` and, for a shared one, its `shared_episodes` row + `audio_shared/<id>.m4a` (otherwise friends keep the old copy), then `POST /api/videos/:id/audio`. `audio_added_at` is kept. Overcast will not re-download a changed file on its own.
+
+### Lifecycle
+
+Inbox auto-trash / audio-on-trash delay / Trash hard-delete are settings (`0` = that rule off, never “immediate”). Audio strips after the Trash delay; text is kept until the row is permanently deleted. Filed items are a library. Details in `README.md`.
 
 ## Friend sharing
 
 Condor's Funnel exposes `/feed` and nothing else, so `src/feedRoutes.ts` is the whole public surface. Keep it read-only, and never put management routes there (`/api/shares` is tailnet only). Each friend has a token in `feed_shares`. It opens only `/feed/s/<token>` (page, `ai-update.xml`, `audio/<id>.m4a`). Never hand out `FEED_TOKEN`; it opens every feed. Do not log tokens or friends' names, and do not put the name on the page or in the feed. Remove deletes the row.
 
-Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudioVideos`: the lifecycle would take episodes away when the owner finishes them. `shared_at` is the original's `audio_added_at`, so the 30 days are fixed and an expired copy is not shared again. Enclosures use `PUBLIC_FEED_BASE_URL`, not `PUBLIC_AUDIO_BASE_URL`. Only `ai_update` is shared, and all of it: never let a pasted article be filed there (`DESIGN.md`, 2026-12-29).
+Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudioVideos`. `shared_at` is the original's `audio_added_at`; do not restamp it. Enclosures use `PUBLIC_FEED_BASE_URL`, not `PUBLIC_AUDIO_BASE_URL`. Only `ai_update` is shared, and all of it: never let a pasted article be filed there (`DESIGN.md`, 2026-12-29).
 
 ## Conventions
 
 - Before proposing or designing a feature, read `DESIGN.md`: past decisions, the reasons, and rejected ideas. Record new ones there, with the reason. Keep here only the rule an agent must follow.
 - Client JS is `.js` files only — never embed TypeScript in HTML/template strings.
-- A `YYYY-MM-DD` `published_at` is a calendar day. Format it with `src/calendarDate.ts` (`spokenPublishedDate` / `formatStoredDate`) or the same check in `public/app.js`. `new Date("YYYY-MM-DD")` is UTC midnight and lands on the previous evening in America/Denver. RSS `<pubDate>` goes through `itemPubDate` (`src/feed.ts`): noon UTC for a date-only value, never later than `added_at` / `shared_at`. The spoken intro includes the weekday. Timestamps that include a time stay in local time. Do not regenerate existing m4a just to fix an old spoken date.
+- A `YYYY-MM-DD` `published_at` is a calendar day. Format it with `src/calendarDate.ts` (`spokenPublishedDate` / `formatStoredDate`) or the same check in `public/app.js`. Never `new Date("YYYY-MM-DD")`: it shows the previous day here. RSS `<pubDate>` goes through `itemPubDate` (`src/feed.ts`): noon UTC for a date-only value, never later than `added_at` / `shared_at`. The spoken intro includes the weekday. Timestamps that include a time stay in local time. Do not regenerate existing m4a just to fix an old spoken date.
 - Bind `::`, not `0.0.0.0`. The app has no login: `refuseUntrusted` (`src/access.ts`) drops HTTPS connections that are not from this Mac or the tailnet. Keep it on any new listener. Refused addresses are logged once as `[access] refused`.
 - iOS: no real navigation to `Content-Disposition` attachments (Blob download); do not intercept audio range requests in the SW.
 - Do not commit secrets, `certs/`, or the DB.
