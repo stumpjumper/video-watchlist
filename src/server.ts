@@ -31,7 +31,7 @@ import {
   readCachedText, audioPath, textPath, textExists, saveYouTubeTranscript,
   probeAudioDuration, probePublishedAt, SAY_VOICE, episodeVoice, XaiTtsError,
 } from './audio';
-import { createEpisode, EpisodeError, isLoopbackAddress, isScriptSource } from './episode';
+import { createEpisode, EpisodeError, isLoopbackAddress, isScriptSource, requireVoice } from './episode';
 import { refuseUntrusted } from './access';
 import { feedRouter } from './feedRoutes';
 import { shareApiRouter, shareEpisode, sweepSharedEpisodes } from './share';
@@ -130,9 +130,18 @@ app.get('/api/videos', (req: Request, res: Response) => {
 
 app.post('/api/videos', async (req: Request, res: Response) => {
   let { url, title = '', channel_name = '', emoji = '📺', summary,
-        content_type, source, source_metadata } = req.body ?? {};
+        content_type, source, source_metadata, voice } = req.body ?? {};
   if (typeof url !== 'string' || !url.trim()) {
     res.status(400).json({ error: 'url is required' }); return;
+  }
+  // Kept on the row so a retry uses the same voice. Absent or "say" is the Mac voice.
+  let voiceMetadata: string | undefined;
+  try {
+    const choice = requireVoice(voice);
+    if (choice.tts === 'xai') voiceMetadata = JSON.stringify(choice);
+  } catch (e) {
+    if (e instanceof EpisodeError) { res.status(e.status).json({ error: e.message }); return; }
+    throw e;
   }
   url = url.trim();
 
@@ -181,7 +190,9 @@ app.post('/api/videos', async (req: Request, res: Response) => {
   const { video, created } = addVideoDeduped(
     url, title.trim(), String(channel_name), String(emoji),
     summaryStr, String(source), String(content_type),
-    typeof source_metadata === 'string' ? source_metadata : undefined,
+    // A video plays its own audio, so a voice only applies to an article.
+    (content_type === 'article' ? voiceMetadata : undefined)
+      ?? (typeof source_metadata === 'string' ? source_metadata : undefined),
     externalId,
   );
   if (!created) {
@@ -339,7 +350,7 @@ function produceAudio(video: { id: number; url: string; title: string; published
     ? downloadYouTubeAudio(video.id, video.url)
         .then(() => video.source === 'youtube' ? saveYouTubeTranscript(video.id, video.url) : undefined)
         .then(() => undefined)
-    : generateAudio(video.id, video.url, video.title, video.published_at);
+    : generateAudio(video.id, video.url, video.title, video.published_at, video.source_metadata);
 }
 
 async function finishAudioSuccess(video: { id: number; content_type: string; source_metadata: string | null }): Promise<void> {

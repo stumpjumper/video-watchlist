@@ -115,7 +115,7 @@
   }
 
   // Shown in Settings. Bump together with CACHE in sw.js.
-  const APP_VERSION = 26;
+  const APP_VERSION = 27;
 
   const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update', spudtronomy: 'Spudtronomy' };
   function categoryDisplayName(s) {
@@ -1006,6 +1006,8 @@
     document.getElementById('add-emoji').value = '📺';
     delete document.getElementById('add-emoji').dataset.userEdited;
     document.getElementById('add-category').value = 'youtube';
+    document.getElementById('add-voice').value = 'say';
+    updateVoiceField();
     document.getElementById('fetch-status').textContent = '';
     document.getElementById('fetch-status').className   = 'fetch-status';
     document.getElementById('btn-add-submit').disabled  = true;
@@ -1038,6 +1040,13 @@
     document.getElementById('btn-add-submit').disabled = !(url && title);
   }
 
+  // Videos play their own audio, so only articles get a voice. The preview can
+  // say an X post is a video; the category alone cannot.
+  function updateVoiceField(contentType) {
+    const isVideo = contentType === 'video' || document.getElementById('add-category').value === 'youtube';
+    document.getElementById('add-voice-field').hidden = isVideo;
+  }
+
   function autoDetectCategory(url) {
     if (/youtube\.com|youtu\.be/.test(url))           return 'youtube';
     if (/(?:^|\.)(?:x\.com|twitter\.com)\b/i.test(url) ||
@@ -1057,6 +1066,7 @@
       document.getElementById('add-category').value = detected;
       const emojiEl = document.getElementById('add-emoji');
       if (!emojiEl.dataset.userEdited) emojiEl.value = EMOJI_BY_SOURCE[detected] || '📺';
+      updateVoiceField();
     }
     setFetchStatus('Fetching title…', '');
     const gen = ++previewGen;
@@ -1064,6 +1074,7 @@
   });
   document.getElementById('add-emoji').addEventListener('input', e => { e.target.dataset.userEdited = '1'; });
   document.getElementById('add-title').addEventListener('input', updateAddBtn);
+  document.getElementById('add-category').addEventListener('change', () => updateVoiceField());
 
   // The app opens from cache, so the Add screen can be up while the server is not.
   const SERVER_UNREACHABLE = "Can't reach the server. Is Tailscale on?";
@@ -1094,6 +1105,7 @@
         if (sel) sel.value = data.source;
         const emojiEl = document.getElementById('add-emoji');
         if (emojiEl && !emojiEl.dataset.userEdited && data.emoji) emojiEl.value = data.emoji;
+        updateVoiceField(data.contentType);
       }
       if (gen !== previewGen) return;
       document.getElementById('add-title').value   = data.title        || '';
@@ -1124,6 +1136,7 @@
     const emoji       = document.getElementById('add-emoji').value.trim() || '📺';
     const source      = document.getElementById('add-category').value || 'youtube';
     const content_type = source === 'youtube' ? 'video' : 'article';
+    const voice       = document.getElementById('add-voice-field').hidden ? 'say' : document.getElementById('add-voice').value;
     if (!url || !title) return;
     const btn = document.getElementById('btn-add-submit');
     btn.disabled = true; btn.textContent = 'Adding…';
@@ -1133,7 +1146,7 @@
     try {
       res = await fetch('/api/videos', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, title, channel_name: channel, emoji, source, content_type }),
+        body: JSON.stringify({ url, title, channel_name: channel, emoji, source, content_type, voice }),
       });
     } catch {
       btn.disabled = false; btn.textContent = 'Add to watchlist';

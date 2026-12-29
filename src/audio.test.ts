@@ -118,6 +118,32 @@ describe('pcm wav concat', () => {
 });
 
 describe('renderArticleAudio', { timeout: 120_000 }, () => {
+  it('speaks the body with an xAI voice and still adds the closer', async () => {
+    const outFile = path.join(tmpdir(), `xai-article-${process.pid}.m4a`);
+    const prevFetch = globalThis.fetch;
+    const prevKey = process.env.XAI_API_KEY_WATCHLIST;
+    process.env.XAI_API_KEY_WATCHLIST = 'test-key-not-real';
+    let sent: { text?: string; voice_id?: string } = {};
+    globalThis.fetch = async (_url, init) => {
+      sent = JSON.parse(String(init?.body));
+      const wav = silentPcmWav(1, { channels: 1, sampleRate: 24000, bitsPerSample: 16 });
+      return new Response(new Uint8Array(wav), { headers: { 'content-type': 'audio/wav' } });
+    };
+    try {
+      await renderArticleAudio('Hello.', outFile, { xaiVoice: 'rex' });
+      assert.equal(sent.text, 'Hello.');
+      assert.equal(sent.voice_id, 'rex');
+      const { stdout } = await promisify(execFile)('/usr/bin/afinfo', [outFile]);
+      const seconds = Number(/estimated duration: ([\d.]+)/.exec(stdout)?.[1]);
+      assert.ok(seconds > 1 + 2 * SAY_CLOSER_SILENCE_SEC, `duration ${seconds}`);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete process.env.XAI_API_KEY_WATCHLIST;
+      else process.env.XAI_API_KEY_WATCHLIST = prevKey;
+      await unlink(outFile).catch(() => {});
+    }
+  });
+
   it('writes an m4a longer than the two silences', async () => {
     const outFile = path.join(tmpdir(), `watchlist-closer-smoke-${process.pid}.m4a`);
     try {

@@ -172,6 +172,10 @@ Green reader button is the generate/download entry point. Mini-player does not s
 
 Text downloads must stay client-side Blobs — a real navigation to an attachment response can strand an iOS PWA outside the SPA.
 
+### Add screen
+
+Articles show a **Voice** picker: the Mac voice (default each time) or an xAI voice (`ara`, `eve`, `rex`, `sal`, `leo`; paid, sends the article text to xAI). It is hidden for videos, which play their own audio. The client sends `voice` to `POST /api/videos`; an xAI choice is kept in `source_metadata`, so a retry uses the same voice. An unknown voice, or an xAI voice without `XAI_API_KEY_WATCHLIST`, is **400** and adds nothing. Adding a URL already on the list does not change its voice.
+
 ### Settings / playlists
 
 Autoplay, audio-on-add, TTS voice, per-source speed, Inbox/Trash lifecycle (toggles + durations; off is a toggle, not `0` in the number box), audio dir size. Playlists re-run the saved filter live (`confirmTap` for destructive overwrite/delete).
@@ -201,7 +205,7 @@ Dispatch on **`content_type`**:
 
 | `content_type` | Path |
 |----------------|------|
-| `article` | `extractDocument(url)` → `text/<id>.txt` → `say` (body) → 2s silence → `say` closer in `SAY_CLOSER_VOICE` (“Article audio complete.”) → 2s silence → `afconvert` → `audio/<id>.m4a`. Records `audio_voice` (body). Closer is audio-only, not stored in the text cache. Existing m4a are unchanged until regenerated. |
+| `article` | `extractDocument(url)` → `text/<id>.txt` → `say`, or the xAI voice chosen when it was added (body) → 2s silence → `say` closer in `SAY_CLOSER_VOICE` (“Article audio complete.”) → 2s silence → `afconvert` → `audio/<id>.m4a`. Records `audio_voice` (body). Closer is audio-only, not stored in the text cache. Existing m4a are unchanged until regenerated. |
 | `ai_update` / `spudtronomy` episode | Text is the script from `POST /api/episodes` (the origin URL is not fetched). Mac `say` uses `SAY_VOICE` and skips the closer. An xAI voice (`XAI_API_KEY_WATCHLIST`) is one `POST https://api.x.ai/v1/tts` per 50k characters, then the same `afconvert` to `audio/<id>.m4a`. A failure stays `failed`. Pause tags are converted for the engine: `[[slnc N]]` becomes `[pause]`, or `[long-pause]` from 1600 ms, for xAI. `[pause]` / `[long-pause]` become `[[slnc 700]]` / `[[slnc 1600]]` for `say`. Each engine reads the other's tags aloud. |
 | `video` | `yt-dlp -x --audio-format m4a` → `audio/<id>.m4a`. YouTube also tries captions (`saveYouTubeTranscript`); X video skips that. |
 
@@ -250,7 +254,7 @@ Do not rotate `FEED_TOKEN` or change those public URLs without resubscribing Ove
 |-------|--------|------|----------|
 | Text | `text/<id>.txt` | Article extract or YouTube transcript | Until the row is permanently deleted (not on Trash) |
 | Audio | `audio/<id>.m4a` | TTS or yt-dlp | Until Trash (filed library: until manual trash) |
-| Browser | SW cache `v6-audio-v26` | Precached full m4a + static assets | Until `CACHE` bump |
+| Browser | SW cache `v6-audio-v27` | Precached full m4a + static assets | Until `CACHE` bump |
 
 SW **must not** intercept audio **range** requests (iOS streaming; caching 206 corrupts playback). API is network-only.
 
@@ -367,7 +371,7 @@ Subscribe in Overcast to `/feed/<FEED_TOKEN>/ai_update.xml` and `/feed/<FEED_TOK
 |----------|---------|
 | `OPENROUTER_API_KEY` | YouTube summaries |
 | `SAY_VOICE` | TTS body voice (default `Ava (Premium)`) |
-| `XAI_API_KEY_WATCHLIST` | xAI TTS for AI Update episodes. Absent key rejects an xAI voice at `POST /api/episodes`. Do not name this `XAI_API_KEY`. |
+| `XAI_API_KEY_WATCHLIST` | xAI TTS for episodes, and for articles added with an xAI voice. Absent key rejects an xAI voice at `POST /api/episodes` and `POST /api/videos`. Do not name this `XAI_API_KEY`. |
 | `SAY_CLOSER_VOICE` | Spoken end-marker after article TTS (default `Daniel`) |
 | `CERT_DIR`, `HTTPS_PORT` | TLS (`4443` here) |
 | `FEED_TOKEN` | Feed path; wrong token → 404 |

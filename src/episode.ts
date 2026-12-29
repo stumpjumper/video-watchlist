@@ -3,7 +3,7 @@
 
 import { mkdir, writeFile } from 'fs/promises';
 import { addVideoDeduped, getVideoById, hardDelete, savePublishedAt, type Video } from './db';
-import { textDir, textPath, type EpisodeIntro } from './audio';
+import { textDir, textPath, xaiApiKey, type EpisodeIntro } from './audio';
 import { canonicalPageUrl, classifyUrl, externalIdFor } from './ingest/classify';
 
 export const AI_UPDATE_SOURCE = 'ai_update';
@@ -44,6 +44,15 @@ export function parseEpisodeVoice(raw: unknown): EpisodeVoice {
     return { tts: 'xai', voice: raw as (typeof XAI_VOICES)[number] };
   }
   throw new EpisodeError(400, `voice must be "say" or one of: ${XAI_VOICES.join(', ')}`);
+}
+
+/** Parse a requested voice, and refuse an xAI one this server has no key for. */
+export function requireVoice(raw: unknown): EpisodeVoice {
+  const voice = parseEpisodeVoice(raw);
+  if (voice.tts === 'xai' && !xaiApiKey()) {
+    throw new EpisodeError(400, 'XAI_API_KEY_WATCHLIST is not set');
+  }
+  return voice;
 }
 
 /** Intro toggle: absent means on. Only a real boolean is accepted, so `"false"` is not read as on. */
@@ -115,10 +124,7 @@ export async function createEpisode(body: unknown): Promise<{ video: Video; crea
   const channel = requiredString(rec, 'channel_name');
   const publishedAt = parseDate(rec.published_at);
   const { storedUrl, externalId } = originUrl(requiredString(rec, 'url'));
-  const voice = parseEpisodeVoice(rec.voice);
-  if (voice.tts === 'xai' && !process.env.XAI_API_KEY_WATCHLIST?.trim()) {
-    throw new EpisodeError(400, 'XAI_API_KEY_WATCHLIST is not set');
-  }
+  const voice = requireVoice(rec.voice);
   const intro = { title: parseToggle(rec, 'speak_title'), date: parseToggle(rec, 'speak_date') };
   const summary = typeof rec.summary === 'string' && rec.summary.trim() ? rec.summary.trim() : undefined;
 

@@ -183,29 +183,33 @@ async function toPcmWav(input: string, dest: string): Promise<void> {
 export async function renderArticleAudio(
   text: string,
   outFile: string,
-  opts?: { closer?: boolean },
+  opts?: { closer?: boolean; xaiVoice?: string },
 ): Promise<void> {
   const withCloser = opts?.closer !== false;
   await mkdir(path.dirname(outFile), { recursive: true });
   const stamp = `tts-${Date.now()}-${process.pid}`;
   const txtFile    = path.join(tmpdir(), `${stamp}.txt`);
-  const bodyAiff   = path.join(tmpdir(), `${stamp}-body.aiff`);
+  const bodySrc    = path.join(tmpdir(), `${stamp}-body-src.${opts?.xaiVoice ? 'wav' : 'aiff'}`);
   const closerAiff = path.join(tmpdir(), `${stamp}-closer.aiff`);
   const bodyWav    = path.join(tmpdir(), `${stamp}-body.wav`);
   const closerWav  = path.join(tmpdir(), `${stamp}-closer.wav`);
   const concatWav  = path.join(tmpdir(), `${stamp}-concat.wav`);
-  const tmpFiles = [txtFile, bodyAiff, closerAiff, bodyWav, closerWav, concatWav];
+  const tmpFiles = [txtFile, bodySrc, closerAiff, bodyWav, closerWav, concatWav];
   try {
-    await writeFile(txtFile, text, 'utf8');
-    await execFileAsync('/usr/bin/say', ['-v', SAY_VOICE, '-f', txtFile, '-o', bodyAiff]);
+    if (opts?.xaiVoice) {
+      await writeFile(bodySrc, await fetchXaiWav(text, opts.xaiVoice));
+    } else {
+      await writeFile(txtFile, text, 'utf8');
+      await execFileAsync('/usr/bin/say', ['-v', SAY_VOICE, '-f', txtFile, '-o', bodySrc]);
+    }
     if (!withCloser) {
       await execFileAsync('/usr/bin/afconvert', [
-        bodyAiff, '-f', 'm4af', '-d', 'aac', '-b', '64000', outFile,
+        bodySrc, '-f', 'm4af', '-d', 'aac', '-b', '64000', outFile,
       ]);
       return;
     }
     await execFileAsync('/usr/bin/say', ['-v', SAY_CLOSER_VOICE, SAY_CLOSER_TEXT, '-o', closerAiff]);
-    await toPcmWav(bodyAiff, bodyWav);
+    await toPcmWav(bodySrc, bodyWav);
     await toPcmWav(closerAiff, closerWav);
     const body = await readFile(bodyWav);
     const closer = await readFile(closerWav);
@@ -221,7 +225,7 @@ export async function renderArticleAudio(
   }
 }
 
-// ── xAI TTS (AI Update episodes) ─────────────────────────────────────────────
+// ── xAI TTS (episodes, and articles added with an xAI voice) ─────────────────
 // One request up to XAI_MAX_CHARS. Longer text is split, spoken in order, and
 // concatenated. No loudness pass: afconvert matches the Mac article path.
 
@@ -347,19 +351,27 @@ async function xaiTtsChunk(
   throw new XaiTtsError(last, true);
 }
 
-export async function renderXaiAudio(
+async function fetchXaiWav(
   text: string,
-  outFile: string,
   voice: string,
   fetchImpl: typeof fetch = globalThis.fetch,
-): Promise<void> {
+): Promise<Buffer> {
   const key = xaiApiKey();
   if (!key) throw new XaiTtsError('XAI_API_KEY_WATCHLIST is not set', false);
   const chunks = splitTtsText(text);
   if (chunks.length === 0) throw new XaiTtsError('no text to speak', false);
   const wavs: Buffer[] = [];
   for (const chunk of chunks) wavs.push(await xaiTtsChunk(key, voice, chunk, fetchImpl));
-  const combined = wavs.length === 1 ? wavs[0] : concatPcmWavs(wavs);
+  return wavs.length === 1 ? wavs[0] : concatPcmWavs(wavs);
+}
+
+export async function renderXaiAudio(
+  text: string,
+  outFile: string,
+  voice: string,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<void> {
+  const combined = await fetchXaiWav(text, voice, fetchImpl);
   await mkdir(path.dirname(outFile), { recursive: true });
   const wavFile = path.join(tmpdir(), `xai-${Date.now()}-${process.pid}.wav`);
   try {
@@ -518,7 +530,13 @@ export async function probePublishedAt(url: string, contentType: string): Promis
   }
 }
 
-export async function generateAudio(id: number, url: string, title?: string, publishedAt?: string | null): Promise<void> {
+export async function generateAudio(
+  id: number,
+  url: string,
+  title?: string,
+  publishedAt?: string | null,
+  sourceMetadata: string | null = null,
+): Promise<void> {
   if (!existsSync(AUDIO_DIR)) await mkdir(AUDIO_DIR, { recursive: true });
   if (!existsSync(textDir())) await mkdir(textDir(), { recursive: true });
 
@@ -526,7 +544,8 @@ export async function generateAudio(id: number, url: string, title?: string, pub
 
   const header = buildAudioHeader(title, publishedAt);
   const audioText = header ? `${header}\n\n${text}` : text;
-  await renderArticleAudio(audioText, audioPath(id));
+  const choice = episodeVoice(sourceMetadata);
+  await renderArticleAudio(audioText, audioPath(id), choice.tts === 'xai' ? { xaiVoice: choice.voice } : undefined);
 }
 
 // Each engine speaks the other's pause tags aloud: xAI read `[[slnc 800]]` as
