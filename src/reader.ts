@@ -193,7 +193,7 @@ ${audioSrc
       ? 'Failed: ' + escHtml(genError)
       : isGenerating
         ? 'Fetching article &amp; generating audio…'
-        : 'Uses Ava (Premium) voice · cached after first generation'
+        : 'Cached after first generation'
   }</span>
 </div>`
 }

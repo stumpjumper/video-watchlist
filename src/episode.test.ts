@@ -108,6 +108,31 @@ describe('origin url is stored, not fetched', () => {
   });
 });
 
+describe('default voice per source', () => {
+  it('is used only when the sender names no voice', async () => {
+    const db = await import('./db.ts');
+    const id = db.getSources().find(s => s.source_key === 'ai_update')!.id;
+    assert.equal(db.getSourceVoice('youtube'), null);
+    assert.equal(db.getSourceVoice('web'), 'say');
+    process.env.XAI_API_KEY_WATCHLIST = 'test-key-not-real';
+    db.updateSourceVoice(id, 'leo');
+    try {
+      const omitted = await createEpisode({ ...base, url: 'https://example.com/voice-omitted' });
+      assert.deepEqual(JSON.parse(omitted.video.source_metadata!), { tts: 'xai', voice: 'leo' });
+      const named = await createEpisode({ ...base, url: 'https://example.com/voice-named', voice: 'say' });
+      assert.deepEqual(JSON.parse(named.video.source_metadata!), { tts: 'say' });
+      // Spudtronomy's default is still the Mac voice; a request for Ara gets Ara.
+      assert.equal(db.getSourceVoice('spudtronomy'), 'say');
+      const ara = await createEpisode({ ...base, channel_name: 'Spudtronomy', url: 'https://example.com/voice-ara', voice: 'ara' });
+      assert.equal(ara.video.source, 'spudtronomy');
+      assert.deepEqual(JSON.parse(ara.video.source_metadata!), { tts: 'xai', voice: 'ara' });
+    } finally {
+      db.updateSourceVoice(id, 'say');
+      delete process.env.XAI_API_KEY_WATCHLIST;
+    }
+  });
+});
+
 describe('spoken intro toggles', () => {
   it('stores only what the caller turned off', async () => {
     const make = async (slug: string, extra: object) => {

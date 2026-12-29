@@ -88,7 +88,7 @@ Do not buy the X API, add Playwright, or stitch X threads unless asked.
 
 ## Database
 
-**File:** `watchlist.db` (gitignored). Schema via `PRAGMA user_version` (currently **14**).
+**File:** `watchlist.db` (gitignored). Schema via `PRAGMA user_version` (currently **15**).
 
 ### `videos`
 
@@ -114,7 +114,7 @@ Do not buy the X API, add Playwright, or stitch X threads unless asked.
 
 Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, Trash = 2 (reserved).
 
-**`settings`:** `autoplay` (default true), `audio_on_add` (default true in V3 seed), `tts_voice`, `pre_cache_count`, plus lifecycle (below). `0` on a lifecycle key disables that rule.
+**`settings`:** `autoplay` (default true), `audio_on_add` (default true in V3 seed), `pre_cache_count`, plus lifecycle (below). `0` on a lifecycle key disables that rule.
 
 **`playlists`:** named snapshots of the current filter (not a frozen ID list).
 
@@ -122,7 +122,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 
 **`shared_episodes`:** snapshot of an AI Update episode for friends. No foreign key to `videos`, because it outlives the original.
 
-**`sources`:** per-source `default_speed` and `display_name` (podcast title). Seeded: youtube, ars_technica, web, x, ai_update, spudtronomy.
+**`sources`:** per-source `default_speed`, `default_voice` (`say` or an xAI voice; NULL = no TTS, as for YouTube) and `display_name` (podcast title). Seeded: youtube, ars_technica, web, x, ai_update, spudtronomy.
 
 ### Migrations
 
@@ -140,6 +140,7 @@ Labels are many-to-many (`video_labels`). Every item has ≥1 label. Inbox = 1, 
 - **V12:** `spudtronomy` source row; moves existing `ai_update` rows with channel name Spudtronomy to it
 - **V13:** `feed_shares`, `shared_episodes`
 - **V14:** delete removed friends' rows; drop `feed_shares.revoked_at`
+- **V15:** `sources.default_voice`; drop the unused `tts_voice` setting
 
 ---
 
@@ -174,11 +175,11 @@ Text downloads must stay client-side Blobs — a real navigation to an attachmen
 
 ### Add screen
 
-Articles show a **Voice** picker: the Mac voice (default each time) or an xAI voice (`ara`, `eve`, `rex`, `sal`, `leo`; paid, sends the article text to xAI). It is hidden for videos, which play their own audio. The client sends `voice` to `POST /api/videos`; an xAI choice is kept in `source_metadata`, so a retry uses the same voice. An unknown voice, or an xAI voice without `XAI_API_KEY_WATCHLIST`, is **400** and adds nothing. Adding a URL already on the list does not change its voice.
+Articles show a **Voice** picker: the Mac voice or an xAI voice (`ara`, `eve`, `rex`, `sal`, `leo`; paid, sends the article text to xAI). It is hidden for videos, which play their own audio. It starts on the source's default from Settings. The client sends `voice` to `POST /api/videos` only when you change it; without one the server applies the source's default. An xAI choice is kept in `source_metadata`, so a retry uses the same voice. An unknown voice, or an xAI voice without `XAI_API_KEY_WATCHLIST`, is **400** and adds nothing. Adding a URL already on the list does not change its voice.
 
 ### Settings / playlists
 
-Autoplay, audio-on-add, TTS voice, per-source speed, Inbox/Trash lifecycle (toggles + durations; off is a toggle, not `0` in the number box), audio dir size. Playlists re-run the saved filter live (`confirmTap` for destructive overwrite/delete).
+Autoplay, audio-on-add, per-source default voice and speed (YouTube shows a disabled “No TTS”; a new default voice applies to items added after it), Inbox/Trash lifecycle (toggles + durations; off is a toggle, not `0` in the number box), audio dir size. Playlists re-run the saved filter live (`confirmTap` for destructive overwrite/delete).
 
 ---
 
@@ -254,7 +255,7 @@ Do not rotate `FEED_TOKEN` or change those public URLs without resubscribing Ove
 |-------|--------|------|----------|
 | Text | `text/<id>.txt` | Article extract or YouTube transcript | Until the row is permanently deleted (not on Trash) |
 | Audio | `audio/<id>.m4a` | TTS or yt-dlp | Until Trash (filed library: until manual trash) |
-| Browser | SW cache `v6-audio-v27` | Precached full m4a + static assets | Until `CACHE` bump |
+| Browser | SW cache `v6-audio-v29` | Precached full m4a + static assets | Until `CACHE` bump |
 
 SW **must not** intercept audio **range** requests (iOS streaming; caching 206 corrupts playback). API is network-only.
 
@@ -315,7 +316,7 @@ The channel name picks the feed: `Spudtronomy` (any case) is stored as `source=s
 | `url` | yes | Origin `http` or `https` page. Stored for Open original. Dedupe key (YouTube video id, X status id, or canonical page URL) with the episode's source. |
 | `channel_name` | yes | Creator name. Feed author / subtitle. |
 | `published_at` | yes | `YYYY-MM-DD` creation date. Spoken as that calendar day. |
-| `voice` | no | `say` (default, `SAY_VOICE`) or `ara`, `eve`, `rex`, `sal`, `leo`. |
+| `voice` | no | Default: the feed's voice in Settings. `say` (`SAY_VOICE`) or `ara`, `eve`, `rex`, `sal`, `leo`. |
 | `speak_title` | no | Boolean, default `true`. `false` leaves the title out of the spoken intro. |
 | `speak_date` | no | Boolean, default `true`. `false` leaves the date out of the spoken intro. |
 | `summary` | no | Optional HTML, CDATA-wrapped in the feed. |
@@ -370,7 +371,7 @@ Subscribe in Overcast to `/feed/<FEED_TOKEN>/ai_update.xml` and `/feed/<FEED_TOK
 | Variable | Purpose |
 |----------|---------|
 | `OPENROUTER_API_KEY` | YouTube summaries |
-| `SAY_VOICE` | TTS body voice (default `Ava (Premium)`) |
+| `SAY_VOICE` | Mac voice behind `say` (default `Ava (Premium)`). If you change it, change the “Ava” label in `public/index.html` too. |
 | `XAI_API_KEY_WATCHLIST` | xAI TTS for episodes, and for articles added with an xAI voice. Absent key rejects an xAI voice at `POST /api/episodes` and `POST /api/videos`. Do not name this `XAI_API_KEY`. |
 | `SAY_CLOSER_VOICE` | Spoken end-marker after article TTS (default `Daniel`) |
 | `CERT_DIR`, `HTTPS_PORT` | TLS (`4443` here) |

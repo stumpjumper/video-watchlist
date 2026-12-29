@@ -44,7 +44,7 @@ Fields:
 | `summary` | no | Plain-text summary; include if you already generated one |
 | `source` | no | Source identifier (default: `youtube`) |
 | `content_type` | no | `video` or `article` (default: `video`) |
-| `voice` | no | Articles only: `say` (default, free) or `ara`, `eve`, `rex`, `sal`, `leo` (paid xAI). Leave it out unless the user asks for one. |
+| `voice` | no | Articles only. Default: the source's voice in Settings. `say` (free) or `ara`, `eve`, `rex`, `sal`, `leo` (paid xAI). Leave it out unless the user asks for one. |
 
 **Tip:** pass `title` and `channel_name` when you already have them (e.g. from an RSS feed) — it saves the server a round-trip to YouTube.
 

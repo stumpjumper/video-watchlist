@@ -296,6 +296,19 @@ if (userVersion < 14) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+if (userVersion < 15) {
+  db.exec('BEGIN');
+  try {
+    // NULL means the source has no TTS: YouTube plays its own audio.
+    try { db.exec(`ALTER TABLE sources ADD COLUMN default_voice TEXT DEFAULT 'say'`); } catch {}
+    db.exec(`UPDATE sources SET default_voice = NULL WHERE source_key = 'youtube'`);
+    // Shown in Settings but never read by the audio code.
+    db.exec(`DELETE FROM settings WHERE key = 'tts_voice'`);
+    db.exec('PRAGMA user_version = 15');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
 function ensureExternalIdIndex(): void {
   const dupe = db.prepare(`
     SELECT 1 AS n FROM videos
@@ -323,6 +336,7 @@ export interface Source {
   source_key: string;
   display_name: string;
   default_speed: number;
+  default_voice: string | null; // NULL: no TTS for this source
 }
 
 export interface Playlist {
@@ -707,6 +721,17 @@ export function getSources(): Source[] {
 
 export function updateSourceSpeed(id: number, speed: number): boolean {
   return (db.prepare('UPDATE sources SET default_speed = ? WHERE id = ?').run(speed, id).changes as number) > 0;
+}
+
+export function updateSourceVoice(id: number, voice: string): void {
+  db.prepare('UPDATE sources SET default_voice = ? WHERE id = ?').run(voice, id);
+}
+
+/** Voice for a new item when the caller names none. Null for a source with no TTS or no row. */
+export function getSourceVoice(sourceKey: string): string | null {
+  const row = db.prepare('SELECT default_voice FROM sources WHERE source_key = ?').get(sourceKey) as
+    { default_voice: string | null } | undefined;
+  return row?.default_voice ?? null;
 }
 
 // ── Audio status ─────────────────────────────────────────────────────────────

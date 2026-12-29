@@ -13,7 +13,7 @@ import {
   getLabels, createLabel, deleteLabel, renameLabel,
   addLabelToVideo, removeLabelFromVideo, setVideoLabels, trashVideo, restoreFromTrash,
   getTrashCount, purgeTrash, getCategories,
-  getSources, updateSourceSpeed, markAudioReady,
+  getSources, updateSourceSpeed, updateSourceVoice, getSourceVoice, markAudioReady,
   getSettings, setSetting, getPlaylists, createPlaylist, updatePlaylist, deletePlaylist,
   markAudioDeleted,
   setAudioPending, setAudioGenerating, setAudioFailed, getAudioStatus, getPendingAudioIds,
@@ -134,21 +134,23 @@ app.post('/api/videos', async (req: Request, res: Response) => {
   if (typeof url !== 'string' || !url.trim()) {
     res.status(400).json({ error: 'url is required' }); return;
   }
-  // Kept on the row so a retry uses the same voice. Absent or "say" is the Mac voice.
-  let voiceMetadata: string | undefined;
-  try {
-    const choice = requireVoice(voice);
-    if (choice.tts === 'xai') voiceMetadata = JSON.stringify(choice);
-  } catch (e) {
-    if (e instanceof EpisodeError) { res.status(e.status).json({ error: e.message }); return; }
-    throw e;
-  }
   url = url.trim();
 
   const classified = resolveSource(url, typeof source === 'string' ? source : undefined);
   source = classified.source;
   content_type = classified.contentType;
   if (classified.source === 'x') url = normalizeUrl(url);
+
+  // No voice named: the source's default from Settings. Kept on the row, so a
+  // retry uses the same voice and a later change of default does not alter it.
+  let voiceMetadata: string | undefined;
+  try {
+    const choice = requireVoice(voice ?? getSourceVoice(String(source)));
+    if (choice.tts === 'xai') voiceMetadata = JSON.stringify(choice);
+  } catch (e) {
+    if (e instanceof EpisodeError) { res.status(e.status).json({ error: e.message }); return; }
+    throw e;
+  }
 
   const externalId = externalIdFor(String(source), url);
   if (externalId) {
@@ -249,13 +251,26 @@ app.get('/api/sources', (_req: Request, res: Response) => {
 
 app.put('/api/sources/:id', (req: Request, res: Response) => {
   const id = parseInt(req.params.id, 10);
-  const { default_speed } = req.body ?? {};
+  const { default_speed, default_voice } = req.body ?? {};
   if (isNaN(id) || typeof default_speed !== 'number') {
     res.status(400).json({ error: 'invalid' }); return;
+  }
+  if (default_voice !== undefined) {
+    const current = getSources().find(s => s.id === id);
+    if (current && current.default_voice === null) {
+      res.status(400).json({ error: `${current.display_name} has no TTS` }); return;
+    }
+    try {
+      requireVoice(default_voice || null);
+    } catch (e) {
+      if (e instanceof EpisodeError) { res.status(e.status).json({ error: e.message }); return; }
+      throw e;
+    }
   }
   if (!updateSourceSpeed(id, default_speed)) {
     res.status(404).json({ error: 'not found' }); return;
   }
+  if (default_voice !== undefined) updateSourceVoice(id, default_voice || 'say');
   res.json({ success: true });
 });
 

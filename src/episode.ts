@@ -2,7 +2,7 @@
 // origin metadata it already has. This module does not fetch the URL.
 
 import { mkdir, writeFile } from 'fs/promises';
-import { addVideoDeduped, getVideoById, hardDelete, savePublishedAt, type Video } from './db';
+import { addVideoDeduped, getSourceVoice, getVideoById, hardDelete, savePublishedAt, type Video } from './db';
 import { textDir, textPath, xaiApiKey, type EpisodeIntro } from './audio';
 import { canonicalPageUrl, classifyUrl, externalIdFor } from './ingest/classify';
 
@@ -124,7 +124,8 @@ export async function createEpisode(body: unknown): Promise<{ video: Video; crea
   const channel = requiredString(rec, 'channel_name');
   const publishedAt = parseDate(rec.published_at);
   const { storedUrl, externalId } = originUrl(requiredString(rec, 'url'));
-  const voice = requireVoice(rec.voice);
+  const source = episodeSourceFor(channel);
+  const voice = requireVoice(rec.voice ?? getSourceVoice(source));
   const intro = { title: parseToggle(rec, 'speak_title'), date: parseToggle(rec, 'speak_date') };
   const summary = typeof rec.summary === 'string' && rec.summary.trim() ? rec.summary.trim() : undefined;
 
@@ -134,7 +135,7 @@ export async function createEpisode(body: unknown): Promise<{ video: Video; crea
     channel,
     '🤖',
     summary,
-    episodeSourceFor(channel),
+    source,
     'article',
     episodeMetadata(voice, intro),
     externalId,

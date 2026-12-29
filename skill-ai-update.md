@@ -27,7 +27,7 @@ One episode is one origin. Use that page's own URL, the creator's name, and the 
 | `url` | yes | Origin `http` or `https` URL. This is the identity of the episode. |
 | `channel_name` | yes | Creator's name, as shown on the source. |
 | `published_at` | yes | Source creation date, `YYYY-MM-DD`. |
-| `voice` | no | Omit it, or send `say`. Send `ara`, `eve`, `rex`, `sal`, or `leo` only when the task names that voice. |
+| `voice` | no | Omit it to use the feed's default voice from Settings. Send `say`, `ara`, `eve`, `rex`, `sal`, or `leo` only when the task names that voice. |
 | `speak_title` | no | `false` leaves the title out of the spoken intro. Default `true`. |
 | `speak_date` | no | `false` leaves the date out of the spoken intro. Default `true`. |
 | `summary` | no | Short HTML note for the episode description. It is not spoken. |

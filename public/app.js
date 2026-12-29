@@ -115,7 +115,7 @@
   }
 
   // Shown in Settings. Bump together with CACHE in sw.js.
-  const APP_VERSION = 27;
+  const APP_VERSION = 29;
 
   const CATEGORY_NAMES = { youtube: 'YouTube', ars_technica: 'Ars Technica', x: 'X', web: 'Web article', ai_update: 'AI Update', spudtronomy: 'Spudtronomy' };
   function categoryDisplayName(s) {
@@ -1006,8 +1006,9 @@
     document.getElementById('add-emoji').value = '📺';
     delete document.getElementById('add-emoji').dataset.userEdited;
     document.getElementById('add-category').value = 'youtube';
-    document.getElementById('add-voice').value = 'say';
+    delete document.getElementById('add-voice').dataset.userEdited;
     updateVoiceField();
+    loadVoiceDefaults();
     document.getElementById('fetch-status').textContent = '';
     document.getElementById('fetch-status').className   = 'fetch-status';
     document.getElementById('btn-add-submit').disabled  = true;
@@ -1045,6 +1046,18 @@
   function updateVoiceField(contentType) {
     const isVideo = contentType === 'video' || document.getElementById('add-category').value === 'youtube';
     document.getElementById('add-voice-field').hidden = isVideo;
+    const sel = document.getElementById('add-voice');
+    if (!sel.dataset.userEdited) sel.value = voiceDefaults[document.getElementById('add-category').value] || 'say';
+  }
+
+  let voiceDefaults = {}; // source_key → default_voice, from Settings
+  async function loadVoiceDefaults() {
+    try {
+      const sources = await fetch('/api/sources').then(r => r.json());
+      voiceDefaults = Object.fromEntries(sources.map(s => [s.source_key, s.default_voice]));
+      const sel = document.getElementById('add-voice');
+      if (!sel.dataset.userEdited) sel.value = voiceDefaults[document.getElementById('add-category').value] || 'say';
+    } catch {}
   }
 
   function autoDetectCategory(url) {
@@ -1073,6 +1086,7 @@
     previewTimer = setTimeout(() => fetchPreview(url, gen), 600);
   });
   document.getElementById('add-emoji').addEventListener('input', e => { e.target.dataset.userEdited = '1'; });
+  document.getElementById('add-voice').addEventListener('change', e => { e.target.dataset.userEdited = '1'; });
   document.getElementById('add-title').addEventListener('input', updateAddBtn);
   document.getElementById('add-category').addEventListener('change', () => updateVoiceField());
 
@@ -1136,7 +1150,9 @@
     const emoji       = document.getElementById('add-emoji').value.trim() || '📺';
     const source      = document.getElementById('add-category').value || 'youtube';
     const content_type = source === 'youtube' ? 'video' : 'article';
-    const voice       = document.getElementById('add-voice-field').hidden ? 'say' : document.getElementById('add-voice').value;
+    // Left alone, it is not sent and the server applies the source's default.
+    const voiceEl     = document.getElementById('add-voice');
+    const voice       = voiceEl.dataset.userEdited && !document.getElementById('add-voice-field').hidden ? voiceEl.value : undefined;
     if (!url || !title) return;
     const btn = document.getElementById('btn-add-submit');
     btn.disabled = true; btn.textContent = 'Adding…';
@@ -1273,6 +1289,18 @@
     const aud = lcState('lifecycle_strip_audio_after_trash_seconds', 60);
     const pur = lcState('lifecycle_purge_trash_days', 30);
 
+    // Same choices as the Add screen. A null voice is a source that plays its own audio.
+    function voiceSelect(s) {
+      const label = ' aria-label="' + esc(s.display_name) + ' voice"';
+      if (s.default_voice === null) {
+        return '<select class="settings-voice" disabled' + label + '><option>No TTS</option></select>';
+      }
+      return '<select class="settings-voice" data-voice-for="' + s.id + '"' + label + '>' +
+        Array.from(document.getElementById('add-voice').options).map(function(o) {
+          return '<option value="' + o.value + '"' + (o.value === (s.default_voice || 'say') ? ' selected' : '') + '>' + esc(o.textContent) + '</option>';
+        }).join('') + '</select>';
+    }
+
     function lcRow(id, label, hint, value, on, unit) {
       return '<div class="settings-row">' +
         '<div class="settings-label-wrap">' +
@@ -1302,17 +1330,17 @@
             '<span class="settings-label">Audio on add</span>' +
             '<label class="toggle-label"><input type="checkbox" id="s-audio-on-add"' + (settings.audio_on_add === 'true' ? ' checked' : '') + '><span class="toggle-track"></span></label>' +
           '</div>' +
-          '<div class="settings-row">' +
-            '<span class="settings-label">TTS voice</span>' +
-            '<input type="text" class="settings-input" id="s-tts-voice" value="' + esc(settings.tts_voice || 'Ava (Premium)') + '">' +
-          '</div>' +
         '</div>' +
         '<div class="settings-section">' +
-          '<div class="settings-section-title">Playback speed per source</div>' +
+          '<div class="settings-section-title">Voice and playback speed per source</div>' +
+          '<p class="settings-section-note">The voice applies to new articles. The Add screen, or whoever sends an episode, can pick another. xAI voices are paid.</p>' +
           sources.map(function(s) {
             return '<div class="settings-row">' +
               '<span class="settings-label">' + esc(s.display_name) + '</span>' +
-              '<input type="number" class="settings-speed" data-source-id="' + s.id + '" value="' + s.default_speed + '" min="0.5" max="3" step="0.05">' +
+              '<span class="settings-controls">' +
+                voiceSelect(s) +
+                '<input type="number" class="settings-speed" data-source-id="' + s.id + '" value="' + s.default_speed + '" min="0.5" max="3" step="0.05" aria-label="' + esc(s.display_name) + ' speed">' +
+              '</span>' +
             '</div>';
           }).join('') +
         '</div>' +
@@ -1516,7 +1544,6 @@
   async function saveSettings() {
     const autoplay    = document.getElementById('s-autoplay').checked;
     const audioOnAdd  = document.getElementById('s-audio-on-add').checked;
-    const ttsVoice    = document.getElementById('s-tts-voice').value.trim() || 'Ava (Premium)';
 
     function lcSave(id, fallback) {
       if (!document.getElementById(id + '-on').checked) return '0';
@@ -1531,7 +1558,6 @@
       body: JSON.stringify({
         autoplay: String(autoplay),
         audio_on_add: String(audioOnAdd),
-        tts_voice: ttsVoice,
         lifecycle_trash_after_finished_hours: lcSave('s-lc-fin', 24),
         lifecycle_inbox_inactive_days: lcSave('s-lc-ina', 30),
         lifecycle_strip_audio_after_trash_seconds: lcSave('s-lc-aud', 60),
@@ -1543,19 +1569,20 @@
     localStorage.setItem('v6-autoplay', String(autoplay));
 
     const speedInputs = document.querySelectorAll('.settings-speed[data-source-id]');
-    await Promise.all(Array.from(speedInputs).map(function(inp) {
+    const saved = await Promise.all(Array.from(speedInputs).map(function(inp) {
       const id    = inp.dataset.sourceId;
       const speed = parseFloat(inp.value);
-      if (isNaN(speed) || speed < 0.5 || speed > 3) return Promise.resolve();
+      const voice = document.querySelector('.settings-voice[data-voice-for="' + id + '"]')?.value;
+      if (isNaN(speed) || speed < 0.5 || speed > 3) return false;
       return fetch('/api/sources/' + id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ default_speed: speed }),
-      });
+        body: JSON.stringify({ default_speed: speed, default_voice: voice }),
+      }).then(function(r) { return r.ok; }, function() { return false; });
     }));
 
     const btn = document.getElementById('btn-settings-save');
-    if (btn) { btn.textContent = 'Saved ✓'; setTimeout(function() { if (btn) btn.textContent = 'Save'; }, 1500); }
+    if (btn) { btn.textContent = saved.every(Boolean) ? 'Saved ✓' : 'Some sources not saved'; setTimeout(function() { if (btn) btn.textContent = 'Save'; }, 1500); }
   }
 
   // ── Playlists view ────────────────────────────────────────────────────────────
