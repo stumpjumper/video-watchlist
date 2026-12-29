@@ -73,10 +73,11 @@ Lifecycle replaces the old 30-day generation TTL. Inbox auto-trash / audio-on-tr
 
 Condor's Funnel exposes `/feed` and nothing else, so `src/feedRoutes.ts` is the whole public surface. Keep it read-only, and never put management routes there (`/api/shares` is tailnet only). Each friend has a token in `feed_shares`. It opens only `/feed/s/<token>` (page, `ai-update.xml`, `audio/<id>.m4a`). Never hand out `FEED_TOKEN`; it opens every feed. Do not log tokens or friends' names, and do not put the name on the page or in the feed. Remove deletes the row.
 
-Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudioVideos`: the lifecycle would take episodes away when the owner finishes them. `shared_at` is the original's `audio_added_at`, so the 30 days are fixed and an expired copy is not shared again. Enclosures use `PUBLIC_FEED_BASE_URL`, not `PUBLIC_AUDIO_BASE_URL`. Only `ai_update` is shared.
+Friends get snapshots (`shared_episodes` + `audio_shared/`), never `getReadyAudioVideos`: the lifecycle would take episodes away when the owner finishes them. `shared_at` is the original's `audio_added_at`, so the 30 days are fixed and an expired copy is not shared again. Enclosures use `PUBLIC_FEED_BASE_URL`, not `PUBLIC_AUDIO_BASE_URL`. Only `ai_update` is shared, and all of it: never let a pasted article be filed there (`DESIGN.md`, 2026-12-29).
 
 ## Conventions
 
+- Before proposing or designing a feature, read `DESIGN.md`: past decisions, the reasons, and rejected ideas. Record new ones there, with the reason. Keep here only the rule an agent must follow.
 - Client JS is `.js` files only — never embed TypeScript in HTML/template strings.
 - A `YYYY-MM-DD` `published_at` is a calendar day. Format it with `src/calendarDate.ts` (`spokenPublishedDate` / `formatStoredDate`) or the same check in `public/app.js`. `new Date("YYYY-MM-DD")` is UTC midnight and lands on the previous evening in America/Denver. RSS `<pubDate>` goes through `itemPubDate` (`src/feed.ts`): noon UTC for a date-only value, never later than `added_at` / `shared_at`. The spoken intro includes the weekday. Timestamps that include a time stay in local time. Do not regenerate existing m4a just to fix an old spoken date.
 - Bind `::`, not `0.0.0.0`. The app has no login: `refuseUntrusted` (`src/access.ts`) drops HTTPS connections that are not from this Mac or the tailnet. Keep it on any new listener. Refused addresses are logged once as `[access] refused`.
